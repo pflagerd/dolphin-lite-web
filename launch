@@ -1,0 +1,154 @@
+#!/usr/bin/node
+'use strict';
+// Dolphin Lite Web launcher.
+//
+//   ./launch [DIR]                     Open DIR (default: the current
+//                                      directory) in a Chrome window. Exits
+//                                      when the window closes.
+//   ./launch --serve [--port N] [DIR]  Stay running and open a window whenever
+//                                      a link like this is clicked in any
+//                                      browser on this machine:
+//                                        http://localhost:7777/?dir=<path>
+//                                      <path> is relative to DIR, or absolute.
+//                                      Port: --port, else $DLW_PORT, else 7777.
+//                                      Ctrl-C stops it.
+//
+// node drives Chrome over the DevTools protocol through a pipe (see
+// chrome-app.js); the page's file operations are answered by api.js. Apart
+// from the --serve link listener, no port is opened. Chrome: the first of
+// google-chrome, google-chrome-stable, chromium, chromium-browser on PATH,
+// or $CHROME_APP_BROWSER. Uses only node's built-in modules.
+
+const fs   = require('fs');
+const os   = require('os');
+const path = require('path');
+
+const HERE = path.dirname(fs.realpathSync(__filename));   // works through a symlink
+const { ChromeApp } = require(path.join(HERE, 'chrome-app.js'));
+const { makeApi, resolveDir, SETTINGS_FILE } = require(path.join(HERE, 'api.js'));
+
+const ORIGIN = 'http://dolphin-lite-web.localhost';
+const INDEX  = path.join(HERE, 'index.html');
+
+function die(msg) { console.error(`❌  ${msg}`); process.exit(1); }
+
+// ── Options ──────────────────────────────────────────────────────────────────
+function parseArgs(argv) {
+  const o = { serve: false, port: null, dir: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--serve') o.serve = true;
+    else if (a === '--port') o.port = argv[++i];
+    else if (a.startsWith('--port=')) o.port = a.slice('--port='.length);
+    else if (a === '-h' || a === '--help') { printHelp(); process.exit(0); }
+    else if (a === '--') { o.dir = argv[i + 1] ?? null; break; }
+    else if (a.startsWith('-')) die(`Unknown option: ${a} (see --help)`);
+    else if (o.dir === null) o.dir = a;
+    else die(`Only one directory may be given (got '${o.dir}' and '${a}')`);
+  }
+  if (o.port === null && process.env.DLW_PORT) o.port = process.env.DLW_PORT;
+  if (o.port !== null) {
+    if (!/^\d+$/.test(o.port) || +o.port < 1 || +o.port > 65535) die(`Port must be 1–65535, not '${o.port}'`);
+    o.port = +o.port;
+  }
+  return o;
+}
+
+function printHelp() {
+  // The comment block at the top of this file is the help text
+  const body = [];
+  for (const line of fs.readFileSync(__filename, 'utf8').split('\n').slice(2)) {
+    if (!line.startsWith('//')) break;
+    body.push(line.replace(/^\/\/ ?/, ''));
+  }
+  console.log(body.join('\n'));
+}
+
+// Window size and place, saved by the page in DIR/.dolphin-lite-web.json
+function savedBounds(dir) {
+  try {
+    const w = JSON.parse(fs.readFileSync(path.join(dir, SETTINGS_FILE), 'utf8')).window || {};
+    return { width: w.w, height: w.h, left: w.x, top: w.y };
+  } catch { return { width: 1280, height: 900 }; }
+}
+
+// ── Main ─────────────────────────────────────────────────────────────────────
+(async () => {
+  const opt = parseArgs(process.argv.slice(2));
+
+  let startDir = process.cwd();
+  if (opt.dir !== null) {
+    let st = null;
+    try { st = fs.statSync(opt.dir); } catch {}
+    if (!st || !st.isDirectory()) die(`Not a directory: ${opt.dir}`);
+    startDir = fs.realpathSync(opt.dir);
+  }
+
+  // Chrome refuses DevTools control of the default profile (Chrome 136+), and
+  // two Chromes cannot share one profile, so: --serve keeps one profile under
+  // ~/.cache; a one-off window gets a temporary one, deleted on exit.
+  const cache = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'dolphin-lite-web');
+  fs.mkdirSync(cache, { recursive: true });
+  const profileDir = opt.serve ? path.join(cache, 'chrome-serve') : fs.mkdtempSync(path.join(cache, 'chrome-'));
+  const removeTempProfile = () => { if (!opt.serve) { try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {} } };
+
+  const app = new ChromeApp({
+    origin: ORIGIN,
+    profileDir,
+    handlers: makeApi(startDir),
+    // Only the page itself is served
+    serve: async url => url.pathname === '/'
+      ? { headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: fs.readFileSync(INDEX) }
+      : null,
+  });
+  app.on('error', e => die(`Chrome: ${e.message}`));
+
+  // Reload open windows when index.html is edited (stands in for nodemon)
+  let reloadTimer = null;
+  try {
+    fs.watch(INDEX, { persistent: false }, () => {
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => { for (const w of app.windows) w.reload(); }, 200);
+    });
+  } catch {}
+
+  const openDir = dir => app.open(`/?dir=${encodeURIComponent(dir).replace(/%2F/g, '/')}`, savedBounds(startDir));
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    await app.close();
+    removeTempProfile();
+    process.exit(0);
+  };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, stop);
+
+  console.log('🐬 Dolphin Lite Web');
+  console.log(`  Dir  : ${startDir}`);
+
+  if (!opt.serve) {
+    app.on('idle', stop);                  // the window closed
+    await openDir(startDir);
+    return;
+  }
+
+  const port = opt.port ?? 7777;
+  try {
+    await ChromeApp.linkListener({
+      port,
+      onOpen: async url => {
+        const dir = url.searchParams.get('dir');
+        const target = dir ? resolveDir(startDir, dir) : startDir;
+        console.log(`  open : ${target}`);
+        await openDir(target);
+      },
+    });
+  } catch (e) {
+    die(e.code === 'EADDRINUSE'
+      ? `Port ${port} is already in use (another --serve?). Use --port N, or stop the other one.`
+      : e.message);
+  }
+  console.log(`  Links: http://localhost:${port}/?dir=<path relative to Dir, or absolute>`);
+  console.log('  Ctrl-C stops it.');
+})().catch(e => die(e.stack || e.message));
