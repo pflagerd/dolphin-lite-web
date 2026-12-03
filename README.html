@@ -451,9 +451,10 @@ header        { animation: fadeUp .4s ease both; }
   <p class="prose">
     <strong>Links.</strong> <code>&lt;a target="_blank" href="web+dlw:dpp/InterviewQuestions/"&gt;</code> works on any page,
     with no prompt; paths are relative to the directory that contains this checkout, or absolute
-    (<code>web+dlw:///home/me/dir/</code>). Add <code>?window</code> for a separate window instead of a tab. Old-style
-    <code>dolphin-lite-web:</code> links are caught by the extension on <code>localhost</code>, <code>127.0.0.1</code> and
-    <code>file://</code> pages (no prompt there either), and anywhere else they go through the desktop handler below. A
+    (<code>web+dlw:///home/me/dir/</code>). Add <code>?window</code> for a separate window instead of a tab. On <code>localhost</code>,
+    <code>127.0.0.1</code> and <code>file://</code> pages the extension catches these links itself, along with old-style
+    <code>dolphin-lite-web:</code> links, so there they work even if Chrome has no <code>web+dlw:</code> handler registered
+    (no prompt there either). Elsewhere, <code>dolphin-lite-web:</code> links go through the desktop handler below. A
     <code>dolphin-lite-web:</code> link opened from outside Chrome (terminal, KRunner) also becomes a tab when Chrome
     and the extension are running.
   </p>

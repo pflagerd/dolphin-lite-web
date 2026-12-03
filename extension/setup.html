@@ -15,12 +15,15 @@
 <h1>dolphin-lite-web</h1>
 <p>Links like <code>&lt;a href="web+dlw:some/dir/"&gt;</code> can open dolphin-lite-web as a tab in this Chrome,
 on any page and without the "Open xdg-open?" question. For that, Chrome has to know that this extension handles
-<code>web+dlw:</code> links. Click the button, then allow it in the small prompt Chrome shows next to the address bar.</p>
+<code>web+dlw:</code> links. Click the button, then allow it in the small prompt Chrome shows next to the address bar.
+If the prompt goes away before you answer, Chrome may only show a small icon at the right end of the address bar; click it.</p>
+<p>On <code>localhost</code>, <code>127.0.0.1</code> and <code>file://</code> pages the extension catches these
+links itself, so they work there even without this step.</p>
 <p><button id="register">Handle web+dlw: links</button></p>
 <p id="status"></p>
 <p>Relative paths (<code>web+dlw:dpp/…/1.1/</code>) are relative to the folder that contains your dolphin-lite-web
 checkout; absolute ones look like <code>web+dlw:///home/you/dir/</code>. Add <code>?window</code> for a separate window.
-You can undo this in <code>chrome://settings/handlers</code>.</p>
+You can check or undo this in <code>chrome://settings/handlers</code>.</p>
 <script src="setup.js"></script>
 </body>
 </html>
