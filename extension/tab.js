@@ -19,7 +19,7 @@ const toApp = msg => frame && frame.contentWindow && frame.contentWindow.postMes
 function showError(text) {
   document.body.textContent = '';
   const p = document.createElement('pre');
-  p.style.cssText = 'color:#eff0f1;font:14px monospace;padding:24px;white-space:pre-wrap';
+  p.style.cssText = 'font:14px monospace;padding:24px;white-space:pre-wrap';   // colors: tab.html
   p.textContent = text;
   document.body.appendChild(p);
 }
