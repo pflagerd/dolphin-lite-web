@@ -26,8 +26,18 @@ function showError(text) {
 
 // tab.html is web-accessible (a web+dlw: link on any page navigates to it),
 // so refuse to run inside another page's frame: that page could otherwise
-// show your files under its own controls.
-if (window.top !== window) {
+// show your files under its own controls. The exception is the workbench
+// (pflagerd/workbench), an extension whose panels hold apps: every frame
+// above this one must be the workbench (or this extension).
+// location.ancestorOrigins lists them:
+// https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-ancestororigins
+// The workbench's ID is fixed by the "key" in its manifest; it is also listed
+// under web_accessible_resources → extension_ids in manifest.json.
+const FRAME_ANCESTORS = [location.origin, 'chrome-extension://eplpknohkbedmgnfakaoiekcoolfalmb'];
+const framedByWorkbench = window.top !== window
+  && location.ancestorOrigins.length > 0
+  && [...location.ancestorOrigins].every(o => FRAME_ANCESTORS.includes(o));
+if (window.top !== window && !framedByWorkbench) {
   document.body.textContent = 'dolphin-lite-web only runs as a tab of its own.';
   throw new Error('framed');
 }

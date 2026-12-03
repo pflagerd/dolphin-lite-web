@@ -458,6 +458,13 @@ header        { animation: fadeUp .4s ease both; }
     <code>dolphin-lite-web:</code> link opened from outside Chrome (terminal, KRunner) also becomes a tab when Chrome
     and the extension are running.
   </p>
+  <p class="prose">
+    <strong>In the workbench.</strong> A dolphin-lite-web tab refuses to run inside another page's frame, except inside
+    <a href="https://github.com/pflagerd/workbench">pflagerd/workbench</a> (extension ID
+    <code>eplpknohkbedmgnfakaoiekcoolfalmb</code>), whose panels hold apps. There each panel gets its own native host,
+    as a tab of its own would. To allow another framing extension, add its origin to <code>FRAME_ANCESTORS</code> in
+    <code>extension/tab.js</code> and its ID to <code>extension_ids</code> in <code>extension/manifest.json</code>.
+  </p>
 
   <!-- Links -->
   <div class="section-label" id="links">Links from other pages</div>
