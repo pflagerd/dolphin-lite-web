@@ -62,3 +62,7 @@ chrome.runtime.onInstalled.addListener(details => {
   if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('setup.html') });
 });
 connect();
+
+// The toolbar button opens the workbench (workbench.html), an IntelliJ-style
+// frame whose panels hold apps in iframes.
+chrome.action.onClicked.addListener(() => chrome.tabs.create({ url: chrome.runtime.getURL('workbench.html') }));

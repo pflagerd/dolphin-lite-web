@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench help</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 24px 32px; background: #fcfcfc; color: #232629; font: 14px/1.6 system-ui, sans-serif; max-width: 820px; }
+  code, pre { color: #b06d00; font-family: ui-monospace, monospace; font-size: 13px; }
+  pre { background: rgba(127,127,127,.1); padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 26px; }
+  @media (prefers-color-scheme: dark) { body { background: #1b2224; color: #eff0f1; } code, pre { color: #f0ba32; } }
+</style>
+</head>
+<body>
+<h1>Workbench (experimental)</h1>
+<p>An IntelliJ-style frame: icon stripes on the left and right, tool panels on the left, right and bottom, and a tabbed
+main pane. Every panel and main tab is an <code>iframe</code> holding one app.</p>
+
+<h2>Using it</h2>
+<ul>
+  <li>Click a stripe icon to show its panel; click it again to hide it. <b>View</b> lists every tool.</li>
+  <li>Drag the thin bars between panels to resize them; double-click a bar for its default size.</li>
+  <li>Keys (while the workbench, not a pane, has the focus): <code>Alt+1</code> Project, <code>Alt+F12</code> Terminal,
+      <code>Alt+0</code> Help, <code>Ctrl+Shift+F12</code> hide all panels / bring them back.</li>
+  <li>Hidden panels stay loaded, so the terminal keeps its shells.</li>
+  <li>Sizes and open panels are saved in <code>~/.config/dolphin-lite-web/prefs.json</code> under <code>workbench.layout</code>.</li>
+</ul>
+
+<h2>The terminal</h2>
+<p>The Terminal panel shows <code>http://127.0.0.1:57255/</code>, pflagerd/terminal's local server. Start it first, for example
+<code>terminal --headless</code> (or <code>make headless</code> in its checkout), and authorize this Chrome once with the URL it
+prints. Then reload the workbench.</p>
+
+<h2>Choosing the apps</h2>
+<p>Put a <code>workbench.config</code> key in <code>~/.config/dolphin-lite-web/prefs.json</code> and reload. For example:</p>
+<pre>"workbench.config": {
+  "tools": [
+    { "id": "project",  "title": "Project",  "icon": "folder",   "side": "left",   "key": "Alt+1",
+      "src": "tab.html?link=web%2Bdlw%3Adpp%2FInterviewQuestions%2F" },
+    { "id": "terminal", "title": "Terminal", "icon": "terminal", "side": "bottom", "key": "Alt+F12",
+      "src": "http://127.0.0.1:57255/" },
+    { "id": "help",     "title": "Help",     "icon": "help",     "side": "right",  "key": "Alt+0",
+      "src": "workbench-help.html" }
+  ],
+  "main": [
+    { "id": "files", "title": "Files", "src": "tab.html?link=web%2Bdlw%3A" }
+  ]
+}</pre>
+<ul>
+  <li><code>side</code>: <code>left</code>, <code>right</code> or <code>bottom</code>. Bottom tools sit at the foot of the
+      left stripe, as in IntelliJ; <code>"group": "bottom"</code> moves any tool to the foot of its stripe.</li>
+  <li><code>icon</code>: <code>folder</code>, <code>terminal</code>, <code>help</code>, <code>bell</code>, <code>edit</code>,
+      <code>git</code>, <code>globe</code>, or any word (its first letter is shown).</li>
+  <li><code>src</code>: a dolphin-lite-web tab (<code>tab.html?link=</code> plus an encoded <code>web+dlw:</code> link, relative to
+      the folder that contains your checkout), another extension's page (<code>chrome-extension://&lt;id&gt;/…</code>; that
+      extension has to allow it), or any http(s) page that allows framing.</li>
+</ul>
+</body>
+</html>
