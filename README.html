@@ -438,7 +438,8 @@ header        { animation: fadeUp .4s ease both; }
     <code>./launch --install-url-handler [BASE]</code> registers this checkout with your desktop
     (a <code>.desktop</code> file in <code>~/.local/share/applications</code>, a two-line script
     <code>~/.local/bin/dolphin-lite-web-url-handler</code>, and
-    <code>xdg-mime default</code>; see the
+    the <code>x-scheme-handler/dolphin-lite-web</code> default in <code>~/.config/mimeapps.list</code>,
+    written directly rather than with <code>xdg-mime</code>; see the
     <a href="https://specifications.freedesktop.org/mime-apps-spec/latest/">MIME applications spec</a>).
     After that, clicking a link starts dolphin-lite-web on its directory, or hands the
     directory to the one already running:

@@ -15,7 +15,8 @@
 //                                      Register this checkout as the handler
 //                                      for dolphin-lite-web: links (a .desktop
 //                                      file in ~/.local/share/applications and
-//                                      xdg-mime). BASE is what relative links
+//                                      a line in ~/.config/mimeapps.list).
+//                                      BASE is what relative links
 //                                      are relative to (default: the
 //                                      directory that contains this checkout).
 //   ./launch --uninstall-url-handler   Undo that: delete the .desktop file
@@ -146,16 +147,14 @@ function installUrlHandler(base) {
     '',
   ].join('\n'));
   run('update-desktop-database', [APPS_DIR]);     // optional; refreshes the cache
-  if (!run('xdg-mime', ['default', DESKTOP, 'x-scheme-handler/dolphin-lite-web'])) {
-    die('xdg-mime failed (is xdg-utils installed?)');
-  }
+  setMimeappsDefault();
   console.log(`✔  dolphin-lite-web: links now run ${path.join(HERE, 'launch')}`);
   console.log(`   Relative links are relative to ${base}`);
   console.log(`   Try: xdg-open 'dolphin-lite-web:///${os.homedir().replace(/^\//, '')}/'`);
 }
 
 // Remove "x-scheme-handler/dolphin-lite-web=..." lines that name our .desktop
-// file from the mimeapps.list files xdg-mime may have written (MIME apps
+// file from the mimeapps.list files we or xdg-mime may have written (MIME apps
 // spec: $XDG_CONFIG_HOME/mimeapps.list; older tools also used
 // ~/.local/share/applications/mimeapps.list). Other lines stay untouched.
 function removeMimeappsEntries() {
@@ -182,6 +181,46 @@ function removeMimeappsEntries() {
     }
   }
   return changed;
+}
+
+// Make our .desktop file the default for dolphin-lite-web: links in
+// $XDG_CONFIG_HOME/mimeapps.list, [Default Applications] — what
+// `xdg-mime default` does, written directly: xdg-utils 1.2's xdg-mime calls
+// `qtpaths` on KDE, which on a Plasma 6 system without Qt 5 tools prints
+// "qtpaths: could not find a Qt installation of ''".
+// https://specifications.freedesktop.org/mime-apps-spec/latest/
+function setMimeappsDefault() {
+  const f = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'mimeapps.list');
+  const entry = `x-scheme-handler/dolphin-lite-web=${DESKTOP}`;
+  let lines = [];
+  try { lines = fs.readFileSync(f, 'utf8').split('\n'); } catch {}
+  let section = null, inserted = false;
+  const out = [];
+  for (const line of lines) {
+    const head = /^\s*\[(.*)\]\s*$/.exec(line);
+    if (head) {
+      if (section === 'Default Applications' && !inserted) {
+        while (out.length && out[out.length - 1].trim() === '') out.pop();
+        out.push(entry, ''); inserted = true;
+      }
+      section = head[1];
+    } else if (section === 'Default Applications' && /^x-scheme-handler\/dolphin-lite-web=/.test(line.trim())) {
+      continue;   // replaced below
+    }
+    out.push(line);
+  }
+  if (!inserted) {
+    if (section === 'Default Applications') {
+      while (out.length && out[out.length - 1].trim() === '') out.pop();
+      out.push(entry, '');
+    } else {
+      while (out.length && out[out.length - 1].trim() === '') out.pop();
+      if (out.length) out.push('');
+      out.push('[Default Applications]', entry, '');
+    }
+  }
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, out.join('\n'));
 }
 
 function uninstallUrlHandler() {
