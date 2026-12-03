@@ -18,7 +18,9 @@
 //                                      xdg-mime). BASE is what relative links
 //                                      are relative to (default: the
 //                                      directory that contains this checkout).
-//   ./launch --uninstall-url-handler   Remove that registration.
+//   ./launch --uninstall-url-handler   Undo that: delete the .desktop file
+//                                      and the wrapper script, and remove the
+//                                      line from ~/.config/mimeapps.list.
 //   ./launch --serve [--port N] [DIR]  Also open a window when a link like
 //                                      http://localhost:7777/?dir=<path> is
 //                                      clicked (<path> relative to DIR, or
@@ -152,12 +154,46 @@ function installUrlHandler(base) {
   console.log(`   Try: xdg-open 'dolphin-lite-web:///${os.homedir().replace(/^\//, '')}/'`);
 }
 
+// Remove "x-scheme-handler/dolphin-lite-web=..." lines that name our .desktop
+// file from the mimeapps.list files xdg-mime may have written (MIME apps
+// spec: $XDG_CONFIG_HOME/mimeapps.list; older tools also used
+// ~/.local/share/applications/mimeapps.list). Other lines stay untouched.
+function removeMimeappsEntries() {
+  const files = [
+    path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'mimeapps.list'),
+    path.join(APPS_DIR, 'mimeapps.list'),
+  ];
+  const changed = [];
+  for (const f of files) {
+    let text;
+    try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    const lines = text.split('\n');
+    const kept = [];
+    for (const line of lines) {
+      const m = /^x-scheme-handler\/dolphin-lite-web=(.*)$/.exec(line.trim());
+      if (!m) { kept.push(line); continue; }
+      // Keep any other handler listed on the same line
+      const others = m[1].split(';').filter(d => d && d !== DESKTOP);
+      if (others.length) kept.push(`x-scheme-handler/dolphin-lite-web=${others.join(';')};`);
+    }
+    if (kept.length !== lines.length || kept.join('\n') !== text) {
+      fs.writeFileSync(f, kept.join('\n'));
+      changed.push(f);
+    }
+  }
+  return changed;
+}
+
 function uninstallUrlHandler() {
-  try { fs.rmSync(path.join(APPS_DIR, DESKTOP)); } catch {}
-  try { fs.rmSync(WRAPPER); } catch {}
-  run('update-desktop-database', [APPS_DIR]);
-  console.log(`✔  Removed ${path.join(APPS_DIR, DESKTOP)} and ${WRAPPER}`);
-  console.log('   (xdg-mime keeps a dangling default in ~/.config/mimeapps.list until something else claims the scheme; it is harmless.)');
+  const removed = [];
+  for (const f of [path.join(APPS_DIR, DESKTOP), WRAPPER]) {
+    try { fs.rmSync(f); removed.push(f); } catch {}
+  }
+  const edited = removeMimeappsEntries();
+  run('update-desktop-database', [APPS_DIR]);     // optional; refreshes the cache
+  for (const f of removed) console.log(`✔  Removed ${f}`);
+  for (const f of edited)  console.log(`✔  Removed the dolphin-lite-web: entry from ${f}`);
+  if (!removed.length && !edited.length) console.log('Nothing to remove: the link handler was not installed.');
 }
 
 // ── One instance: hand directories to the running one ───────────────────────

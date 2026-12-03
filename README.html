@@ -448,7 +448,9 @@ header        { animation: fadeUp .4s ease both; }
     directory that contains this checkout, so a clone in <code>repo/.dolphin-lite-web/</code>
     makes links relative to <code>repo/</code>).<br>
     <code>dolphin-lite-web:///home/me/some/dir/</code> — absolute. Spaces as <code>%20</code>.<br>
-    <code>./launch --uninstall-url-handler</code> removes the registration.
+    <code>./launch --uninstall-url-handler</code> undoes it: deletes the <code>.desktop</code> file and the
+    script, removes the <code>x-scheme-handler/dolphin-lite-web</code> line from
+    <code>~/.config/mimeapps.list</code>, and refreshes the desktop database.
   </p>
   <p class="prose">
     <strong>Chrome asks before each one</strong> ("Open xdg-open?"). Two ways to stop that:
