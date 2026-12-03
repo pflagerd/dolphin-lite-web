@@ -1,16 +1,9 @@
 {
-  "name": "dolphin-file-explorer",
-  "version": "1.0.0",
-  "description": "KDE Dolphin-style file manager in Node/Express",
-  "main": "server.js",
+  "name": "dolphin-lite-web",
+  "version": "2.0.0",
+  "description": "KDE Dolphin-style file manager: a Chrome window driven by node over the DevTools protocol (no HTTP server, no dependencies)",
+  "bin": { "dolphin-lite-web": "launch" },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.18.2"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.14"
+    "start": "./launch"
   }
 }

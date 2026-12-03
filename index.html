@@ -910,30 +910,29 @@ const selBox      = $('sel-box');
 // ══════════════════════════════════════════════════════════════
 //  API
 // ══════════════════════════════════════════════════════════════
-async function apiFetch(url, opts = {}) {
+// The page talks to node directly: window.chromeApp is injected by node
+// (chrome-app.js) and carries each call over the Chrome DevTools Protocol.
+// There is no HTTP server.
+async function api(op, args = {}) {
   try {
-    const r = await fetch(url, opts);
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || r.statusText);
-    return d;
+    return await chromeApp.call(op, args);
   } catch (e) {
     showErr(e.message);
     throw e;
   }
 }
-const apiLs     = (p, sh, s, sd) => apiFetch(`/api/ls?path=${enc(p)}&showHidden=${sh}&sort=${s}&dir=${sd}`);
-const apiHome   = ()              => apiFetch('/api/home');
-const apiPlaces = ()              => apiFetch('/api/places');
-const apiStat   = (p)             => apiFetch(`/api/stat?path=${enc(p)}`);
-const apiMkdir  = (p)             => apiFetch('/api/mkdir',  {method:'POST', headers:jh, body:JSON.stringify({path:p})});
-const apiRename = (o, n)          => apiFetch('/api/rename', {method:'POST', headers:jh, body:JSON.stringify({oldPath:o,newPath:n})});
-const apiDelete = (ps)            => apiFetch('/api/delete', {method:'POST', headers:jh, body:JSON.stringify({paths:ps})});
-const apiCopy   = (s, d)          => apiFetch('/api/copy',   {method:'POST', headers:jh, body:JSON.stringify({src:s,dest:d})});
-const apiSearch = (p, q, regex, cs, sh) => apiFetch(`/api/search?path=${enc(p)}&query=${enc(q)}&regex=${regex}&caseSensitive=${cs}&showHidden=${sh}`);
-const apiSettingsGet  = (p)        => apiFetch(`/api/settings?path=${enc(p)}`);
-const apiSettingsPost = (p, s)     => apiFetch('/api/settings', {method:'POST', headers:jh, body:JSON.stringify({path:p, settings:s})});
+const apiLs     = (p, sh, s, sd) => api('ls', { path: p, showHidden: !!sh, sort: s, dir: sd });
+const apiHome   = (d)             => api('home', d ? { dir: d } : {});
+const apiPlaces = ()              => api('places');
+const apiStat   = (p)             => api('stat', { path: p });
+const apiMkdir  = (p)             => api('mkdir', { path: p });
+const apiRename = (o, n)          => api('rename', { oldPath: o, newPath: n });
+const apiDelete = (ps)            => api('delete', { paths: ps });
+const apiCopy   = (s, d)          => api('copy', { src: s, dest: d });
+const apiSearch = (p, q, regex, cs, sh) => api('search', { path: p, query: q, regex: !!regex, caseSensitive: !!cs, showHidden: !!sh });
+const apiSettingsGet  = (p)        => api('settingsGet', { path: p });
+const apiSettingsPost = (p, s)     => api('settingsPost', { path: p, settings: s });
 const enc = encodeURIComponent;
-const jh  = {'Content-Type':'application/json'};
 
 // ══════════════════════════════════════════════════════════════
 //  FILE ICONS  (SVG templates)
@@ -1106,13 +1105,6 @@ function saveWindowGeometry() {
   }).catch(() => {});
 }
 
-function restoreWindowGeometry(settings) {
-  if (!settings || !settings.window) return;
-  const { w, h, x, y } = settings.window;
-  try { window.resizeTo(w, h); } catch {}
-  try { window.moveTo(x, y);   } catch {}
-}
-
 let _geoTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(_geoTimer);
@@ -1123,33 +1115,23 @@ window.addEventListener('move', () => {
   _geoTimer = setTimeout(saveWindowGeometry, 600);
 });
 
-// ── Directory change watcher (SSE) ────────────────────────────
-let _watchSource      = null;
+// ── Directory change watcher ───────────────────────────────────
+// node watches one directory per window (replacing the previous watch) and
+// sends 'fs-change' events.
 let _watchRefreshTimer = null;
 
-function watchDir(p) {
-  // Close previous watcher
-  if (_watchSource) { _watchSource.close(); _watchSource = null; }
+chromeApp.on('fs-change', ({ path: p }) => {
+  if (p !== S.path) return;   // a late event for a directory we have left
+  // Debounce: many operations fire multiple events; wait for them to settle
   clearTimeout(_watchRefreshTimer);
+  _watchRefreshTimer = setTimeout(() => {
+    if (S.path === p && !S.searchMode) refresh();
+  }, 350);
+});
 
-  const src = new EventSource(`/api/watch?path=${enc(p)}`);
-  _watchSource = src;
-
-  src.onmessage = (e) => {
-    try {
-      const { error } = JSON.parse(e.data);
-      if (error) return;
-    } catch { return; }
-
-    // Debounce: many operations fire multiple events; wait for them to settle
-    clearTimeout(_watchRefreshTimer);
-    _watchRefreshTimer = setTimeout(() => {
-      if (S.path === p && !S.searchMode) refresh();
-    }, 350);
-  };
-
-  // SSE errors are normal on navigation — the close in navigate() handles cleanup
-  src.onerror = () => {};
+function watchDir(p) {
+  clearTimeout(_watchRefreshTimer);
+  chromeApp.call('watch', { path: p }).catch(() => {});
 }
 
 // ── Per-directory settings ─────────────────────────────────────
@@ -1247,6 +1229,8 @@ async function navigate(p, pushHistory = true) {
   S.path = p;
   S.selected.clear();
   updateTitle(p);
+  // Keep ?dir= in the address bar, so a reload or a copied URL comes back here
+  try { history.replaceState(null, '', '?dir=' + enc(p).replace(/%2F/g, '/')); } catch {}
 
   updateNavButtons();
   updateBreadcrumb(p);
@@ -2321,7 +2305,7 @@ window.addEventListener('beforeunload', () => {
       path: S.path,
       settings: { view: S.view, sort: S.sort, showHidden: S.showHidden, zoom: S.zoom },
     });
-    navigator.sendBeacon('/api/settings', new Blob([payload], { type: 'application/json' }));
+    chromeApp.post('settingsPost', JSON.parse(payload));
   }
 
   // Save window geometry to startDir
@@ -2330,10 +2314,8 @@ window.addEventListener('beforeunload', () => {
       path: S.startDir,
       settings: { window: { w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY } },
     });
-    navigator.sendBeacon('/api/settings', new Blob([geoPayload], { type: 'application/json' }));
+    chromeApp.post('settingsPost', JSON.parse(geoPayload));
   }
-
-  navigator.sendBeacon('/api/shutdown');
 });
 // ══════════════════════════════════════════════════════════════
 // ══════════════════════════════════════════════════════════════
@@ -2387,34 +2369,19 @@ function initTooltip() {
   document.addEventListener('scroll',    () => { tip.style.display = 'none'; }, true);
 }
 
-// ── Heartbeat — close window if server disappears ─────────────
-function startHeartbeat() {
-  let failures = 0;
-  setInterval(async () => {
-    try {
-      await fetch('/api/ping', { cache: 'no-store' });
-      failures = 0;
-    } catch {
-      if (++failures >= 2) window.close();
-    }
-  }, 1500);
-}
-
 async function init() {
   initTooltip();
-  const { home } = await apiHome();
+  // ?dir= picks the first directory shown; node resolves a relative value
+  // against its start directory. (node also sizes and places the window,
+  // from startDir's .dolphin-lite-web.json, before the page loads.)
+  const wanted = new URLSearchParams(location.search).get('dir');
+  const { home, dir } = await apiHome(wanted);
   S.startDir = home;
-
-  // Restore window geometry from startDir's .dolphin-lite-web.json before first render
-  const { settings } = await apiSettingsGet(home).catch(() => ({ settings: null }));
-  restoreWindowGeometry(settings);
 
   await Promise.all([
     loadPlaces(),
-    navigate(home),
+    navigate(dir || home),
   ]);
-
-  startHeartbeat();
 }
 
 init();

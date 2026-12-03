@@ -188,6 +188,13 @@ main {
   font-size: 13.5px;
 }
 
+/* ── Prose paragraph ── */
+.prose { color: var(--text-2); font-size: 14px; }
+.prose a { color: var(--accent); }
+.prose code { font-family: var(--font-mono); font-size: 12.5px; color: var(--accent-gold); }
+.prose + .prose { margin-top: 10px; }
+.prose-pre { margin: 10px 0; padding: 12px 16px; background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; font-family: var(--font-mono); font-size: 12.5px; color: var(--accent-gold); overflow-x: auto; }
+
 /* ── Section heading ── */
 .section-label {
   margin-top: 52px;
@@ -371,10 +378,10 @@ header        { animation: fadeUp .4s ease both; }
     </svg>
     <div class="header-text">
       <h1>Dolphin Lite Web</h1>
-      <div class="subtitle">A KDE Dolphin–style file explorer · Node.js + Express · Breeze Dark theme</div>
+      <div class="subtitle">A KDE Dolphin–style file explorer · Node.js + Chrome DevTools protocol · Breeze Dark theme</div>
       <div class="badges">
         <span class="badge badge-blue">Node.js</span>
-        <span class="badge badge-blue">Express 4</span>
+        <span class="badge badge-blue">No dependencies</span>
         <span class="badge badge-gold">Breeze Dark</span>
         <span class="badge badge-green">No build step</span>
       </div>
@@ -390,18 +397,86 @@ header        { animation: fadeUp .4s ease both; }
     <div class="steps">
       <div class="step">
         <div class="step-num">1</div>
-        <div class="step-note">Run <code>./setmeup</code> — installs Node dependencies and <code>nodemon</code> if needed.</div>
+        <div class="step-note">Needs only <code>/usr/bin/node</code> (Ubuntu's <code>nodejs</code> package) and Google Chrome or Chromium. No <code>npm install</code>.</div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <div class="step-note">Run <code>./runme</code> — picks a random port, launches Chrome, and starts the server with live-reload.</div>
+        <div class="step-note">Run <code>./launch [DIR]</code> — opens DIR (default: the current directory) in a Chrome window. If dolphin-lite-web is already running, the window opens in that one; it exits when its last window closes.</div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-note">Browse your filesystem. Edit <code>server.js</code> or <code>index.html</code> and the server restarts automatically.</div>
+        <div class="step-note">For links from other pages, run <code>./launch --install-url-handler</code> once; then a link like <code>&lt;a href="dolphin-lite-web:some/sub/dir/"&gt;</code> starts dolphin-lite-web on that directory. See <a href="#links">Links from other pages</a>.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-note">Edit <code>index.html</code> and open windows reload by themselves. <code>./launch --help</code> lists the options.</div>
       </div>
     </div>
   </div>
+
+  <!-- How it works -->
+  <div class="section-label">How it works</div>
+  <p class="prose">
+    There is no HTTP server. <code>launch</code> starts Chrome with
+    <code>--remote-debugging-pipe</code> and its own profile, and node talks the
+    <a href="https://chromedevtools.github.io/devtools-protocol/">Chrome DevTools Protocol</a>
+    over that pipe. The page lives at the made-up origin
+    <code>http://dolphin-lite-web.localhost</code>; node answers its requests with
+    <code>Fetch.fulfillRequest</code>. The page calls node with
+    <code>chromeApp.call(op, args)</code>, carried by a <code>Runtime.addBinding</code> binding,
+    and node pushes events (directory changes) back with <code>Runtime.evaluate</code>.
+    The only port ever opened is the <code>--serve</code> link listener, which accepts
+    nothing but a user's click on a link (a top-level navigation with
+    <code>Sec-Fetch-User: ?1</code>, to a loopback host name), opens the window, and answers
+    <code>204 No Content</code>.
+  </p>
+
+  <!-- Links -->
+  <div class="section-label" id="links">Links from other pages</div>
+  <p class="prose">
+    <strong>The <code>dolphin-lite-web:</code> link type.</strong>
+    <code>./launch --install-url-handler [BASE]</code> registers this checkout with your desktop
+    (a <code>.desktop</code> file in <code>~/.local/share/applications</code>, a two-line script
+    <code>~/.local/bin/dolphin-lite-web-url-handler</code>, and
+    the <code>x-scheme-handler/dolphin-lite-web</code> default in <code>~/.config/mimeapps.list</code>,
+    written directly rather than with <code>xdg-mime</code>; see the
+    <a href="https://specifications.freedesktop.org/mime-apps-spec/latest/">MIME applications spec</a>).
+    After that, clicking a link starts dolphin-lite-web on its directory, or hands the
+    directory to the one already running:
+  </p>
+  <p class="prose">
+    <code>dolphin-lite-web:dpp/InterviewQuestions/</code> — relative to BASE (default: the
+    directory that contains this checkout, so a clone in <code>repo/.dolphin-lite-web/</code>
+    makes links relative to <code>repo/</code>).<br>
+    <code>dolphin-lite-web:///home/me/some/dir/</code> — absolute. Spaces as <code>%20</code>.<br>
+    <code>./launch --uninstall-url-handler</code> undoes it: deletes the <code>.desktop</code> file and the
+    script, removes the <code>x-scheme-handler/dolphin-lite-web</code> line from
+    <code>~/.config/mimeapps.list</code>, and refreshes the desktop database.
+  </p>
+  <p class="prose">
+    <strong>Chrome asks before each one</strong> ("Open xdg-open?"). Two ways to stop that:
+    tick "Always allow &lt;site&gt; to open links of this type" in that dialog, or allow the
+    site by policy
+    (<a href="https://chromeenterprise.google/policies/#AutoLaunchProtocolsFromOrigins">AutoLaunchProtocolsFromOrigins</a>),
+    which needs root. For Google Chrome:
+  </p>
+  <pre class="prose-pre">sudo mkdir -p /etc/opt/chrome/policies/managed
+sudo tee /etc/opt/chrome/policies/managed/dolphin-lite-web.json &lt;&lt;'EOF'
+{ "AutoLaunchProtocolsFromOrigins": [
+    { "protocol": "dolphin-lite-web",
+      "allowed_origins": [ "http://localhost:63342" ] } ] }
+EOF</pre>
+  <p class="prose">
+    (Chromium reads <code>/etc/chromium/policies/managed/</code> instead.) Restart Chrome, then
+    check <code>chrome://policy</code>. <code>http://localhost:63342</code> is the origin of
+    pages served by JetBrains IDEs; list the origins of your own pages.
+  </p>
+  <p class="prose">
+    <strong>Or plain http links:</strong> <code>./launch --serve [--port N] [DIR]</code> listens on
+    <code>127.0.0.1:7777</code>; a link like <code>http://localhost:7777/?dir=some/sub/dir/</code>
+    (relative to DIR, or absolute) opens that directory and answers 204, so the page with the link
+    stays put. This needs <code>--serve</code> to be running already.
+  </p>
 
   <!-- Files -->
   <div class="section-label">Project files</div>
@@ -417,18 +492,51 @@ header        { animation: fadeUp .4s ease both; }
     <tbody>
 
       <tr>
-        <td class="file-name">server.js</td>
-        <td class="file-type"><span class="pill pill-server">server</span></td>
+        <td class="file-name">launch</td>
+        <td class="file-type"><span class="pill pill-script">script</span></td>
         <td class="file-desc">
-          <strong>Express HTTP server and REST API.</strong>
-          Serves <code>index.html</code> and exposes seven JSON endpoints:
-          <code>/api/home</code> (current user's home directory),
-          <code>/api/ls</code> (directory listing with sort and hidden-file support),
-          <code>/api/places</code> (sidebar locations including auto-detected mount points),
-          <code>/api/stat</code> (full metadata for a single path),
-          <code>/api/mkdir</code>, <code>/api/rename</code>, <code>/api/delete</code>, <code>/api/copy</code>,
-          and <code>/api/search</code> (recursive filename search up to depth 6).
-          Reads <code>PORT</code> from the environment so <code>runme</code> can supply a random port.
+          <strong>The launcher</strong> (<code>#!/usr/bin/node</code>).
+          Parses the options; installs the <code>dolphin-lite-web:</code> link handler;
+          makes sure only one instance runs (later launches hand their directory over a Unix
+          socket in <code>$XDG_RUNTIME_DIR</code>); starts Chrome with the profile
+          <code>~/.cache/dolphin-lite-web/chrome</code>; serves <code>index.html</code>;
+          wires in <code>api.js</code>; and runs the <code>--serve</code> link listener.
+        </td>
+      </tr>
+
+      <tr>
+        <td class="file-name">chrome-app.js</td>
+        <td class="file-type"><span class="pill pill-server">module</span></td>
+        <td class="file-desc">
+          <strong>Reusable: a local web UI in Chrome, driven by node, with no HTTP server.</strong>
+          Knows nothing about file managers; meant to be copied into other tools.
+          Its API is documented at the top of the file:
+          <code>new ChromeApp({origin, serve, handlers, profileDir})</code>,
+          <code>app.open(path, bounds)</code>, <code>win.send(event, data)</code>,
+          <code>ChromeApp.linkListener({port, onOpen})</code>; in the page,
+          <code>chromeApp.call</code>, <code>chromeApp.post</code>, <code>chromeApp.on</code>.
+        </td>
+      </tr>
+
+      <tr>
+        <td class="file-name">cdp.js</td>
+        <td class="file-type"><span class="pill pill-server">module</span></td>
+        <td class="file-desc">
+          <strong>Minimal DevTools protocol client over the pipe</strong>
+          (Chrome reads NUL-terminated JSON on fd 3 and writes on fd 4). Used by <code>chrome-app.js</code>.
+        </td>
+      </tr>
+
+      <tr>
+        <td class="file-name">api.js</td>
+        <td class="file-type"><span class="pill pill-server">module</span></td>
+        <td class="file-desc">
+          <strong>The file operations</strong> the page calls:
+          <code>home</code>, <code>ls</code>, <code>places</code>, <code>stat</code>,
+          <code>mkdir</code>, <code>rename</code>, <code>delete</code>, <code>copy</code>,
+          <code>search</code> (names in the current directory), <code>watch</code>,
+          <code>settingsGet</code>, <code>settingsPost</code>
+          (per-directory <code>.dolphin-lite-web.json</code>).
         </td>
       </tr>
 
@@ -442,19 +550,8 @@ header        { animation: fadeUp .4s ease both; }
           a Places sidebar with section headers and active-item indicator, three view modes
           (Icons, Compact, Details), inline rename, drag-box multi-selection, a context menu,
           a Properties dialog, a live search panel, a zoom slider, and a status bar.
+          <code>?dir=</code> in its address picks the directory, and stays in step while you browse.
           No framework or build step — runs as plain vanilla JS.
-        </td>
-      </tr>
-
-      <tr>
-        <td class="file-name">setmeup</td>
-        <td class="file-type"><span class="pill pill-script">script</span></td>
-        <td class="file-desc">
-          <strong>One-time (and safe-to-repeat) environment setup.</strong>
-          Checks that Node.js and npm are available, runs <code>npm install</code>
-          when <code>node_modules/</code> is absent or <code>package.json</code> is newer,
-          and installs <code>nodemon</code> globally if it is missing.
-          Always run this first on a fresh checkout.
         </td>
       </tr>
 
@@ -462,13 +559,7 @@ header        { animation: fadeUp .4s ease both; }
         <td class="file-name">runme</td>
         <td class="file-type"><span class="pill pill-script">script</span></td>
         <td class="file-desc">
-          <strong>Development launcher.</strong>
-          Picks a random port in the range 3000–9999, launches
-          <code>activity-google-chrome</code> (with <code>google-chrome</code> and
-          <code>chromium-browser</code> as fallbacks) pointed at
-          <code>http://localhost:&lt;port&gt;</code>, then starts
-          <code>nodemon</code> watching <code>server.js</code> and <code>index.html</code>
-          so the server restarts automatically on any save.
+          <strong>Kept for habit:</strong> runs <code>launch</code> with the same arguments.
         </td>
       </tr>
 
@@ -477,29 +568,7 @@ header        { animation: fadeUp .4s ease both; }
         <td class="file-type"><span class="pill pill-config">config</span></td>
         <td class="file-desc">
           <strong>npm project manifest.</strong>
-          Declares the single runtime dependency (<code>express</code>) and the
-          <code>npm start</code> script alias for <code>node server.js</code>.
-        </td>
-      </tr>
-
-      <tr>
-        <td class="file-name">package-lock.json</td>
-        <td class="file-type"><span class="pill pill-config">config</span></td>
-        <td class="file-desc">
-          <strong>Locked dependency tree.</strong>
-          Guarantees reproducible installs — every <code>npm install</code> resolves
-          to exactly the same versions regardless of when or where it runs.
-          Committed to version control; do not edit by hand.
-        </td>
-      </tr>
-
-      <tr>
-        <td class="file-name">.gitignore</td>
-        <td class="file-type"><span class="pill pill-config">config</span></td>
-        <td class="file-desc">
-          <strong>Git exclusion list.</strong>
-          Tells Git to ignore the <code>node_modules/</code> directory so the
-          hundreds of dependency files are never committed to the repository.
+          No dependencies; <code>npm start</code> runs <code>./launch</code>.
         </td>
       </tr>
 
@@ -547,7 +616,7 @@ header        { animation: fadeUp .4s ease both; }
 <footer>
   <span>dolphin-lite-web</span>
   <span style="color:var(--border-hi)">·</span>
-  <span>Node.js + Express + Vanilla JS</span>
+  <span>Node.js + Chrome DevTools protocol + Vanilla JS</span>
   <span style="color:var(--border-hi)">·</span>
   <span>Breeze Dark — KDE color palette</span>
 </footer>
