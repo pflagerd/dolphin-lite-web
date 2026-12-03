@@ -1094,7 +1094,7 @@ function computeColWidths() {
 
 // ── Window geometry (saved in startDir's .dolphin-lite-web.json) ──────────────────
 function saveWindowGeometry() {
-  if (!S.startDir) return;
+  if (!S.startDir || chromeApp.mode === 'tab') return;   // a tab's size is the browser's
   apiSettingsPost(S.startDir, {
     window: {
       w: window.outerWidth,
@@ -2308,8 +2308,8 @@ window.addEventListener('beforeunload', () => {
     chromeApp.post('settingsPost', JSON.parse(payload));
   }
 
-  // Save window geometry to startDir
-  if (S.startDir) {
+  // Save window geometry to startDir (not for a tab in the user's browser)
+  if (S.startDir && chromeApp.mode !== 'tab') {
     const geoPayload = JSON.stringify({
       path: S.startDir,
       settings: { window: { w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY } },

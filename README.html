@@ -431,6 +431,33 @@ header        { animation: fadeUp .4s ease both; }
     <code>204 No Content</code>.
   </p>
 
+  <!-- Tabs -->
+  <div class="section-label" id="tabs">Tabs in your everyday Chrome (extension)</div>
+  <p class="prose">
+    With the small extension in <code>extension/</code>, links open dolphin-lite-web as a <em>tab</em> in the
+    Chrome you already use. node still does the file work: the extension runs <code>launch</code> as its
+    <a href="https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging">native messaging host</a>.
+    Set it up once:
+  </p>
+  <pre class="prose-pre">./launch --install-extension
+# then in Chrome: chrome://extensions → Developer mode → Load unpacked → choose extension/
+# then click "Handle web+dlw: links" on the page the extension opens, and allow it</pre>
+  <p class="prose">
+    <code>--install-extension</code> writes <code>~/.config/google-chrome/NativeMessagingHosts/dolphin_lite_web.json</code>
+    (and Chromium's, if you use Chromium) and <code>extension/app.html</code> (a copy of <code>index.html</code>; run it again
+    after editing <code>index.html</code>, then reload the extension). No root. <code>--uninstall-extension</code> removes
+    both; remove the extension itself in <code>chrome://extensions</code>.
+  </p>
+  <p class="prose">
+    <strong>Links.</strong> <code>&lt;a target="_blank" href="web+dlw:dpp/InterviewQuestions/"&gt;</code> works on any page,
+    with no prompt; paths are relative to the directory that contains this checkout, or absolute
+    (<code>web+dlw:///home/me/dir/</code>). Add <code>?window</code> for a separate window instead of a tab. Old-style
+    <code>dolphin-lite-web:</code> links are caught by the extension on <code>localhost</code>, <code>127.0.0.1</code> and
+    <code>file://</code> pages (no prompt there either), and anywhere else they go through the desktop handler below. A
+    <code>dolphin-lite-web:</code> link opened from outside Chrome (terminal, KRunner) also becomes a tab when Chrome
+    and the extension are running.
+  </p>
+
   <!-- Links -->
   <div class="section-label" id="links">Links from other pages</div>
   <p class="prose">
@@ -537,6 +564,26 @@ EOF</pre>
           <code>search</code> (names in the current directory), <code>watch</code>,
           <code>settingsGet</code>, <code>settingsPost</code>
           (per-directory <code>.dolphin-lite-web.json</code>).
+        </td>
+      </tr>
+
+      <tr>
+        <td class="file-name">extension/</td>
+        <td class="file-type"><span class="pill pill-client">client</span></td>
+        <td class="file-desc">
+          <strong>The Chrome extension</strong> for tabs: <code>background.js</code> (opens tabs; keeps the host
+          connection), <code>content.js</code> (catches <code>dolphin-lite-web:</code> clicks), <code>tab.html/js</code>
+          (one tab: relays between the app and its own host process), <code>app-shim.js</code> (<code>chromeApp</code>
+          over <code>postMessage</code> in the sandboxed <code>app.html</code>), <code>setup.html/js</code> (registers
+          <code>web+dlw:</code>). Its manifest's <code>key</code> fixes its ID.
+        </td>
+      </tr>
+
+      <tr>
+        <td class="file-name">native-messaging.js</td>
+        <td class="file-type"><span class="pill pill-server">module</span></td>
+        <td class="file-desc">
+          <strong>Reusable: the host side of Chrome native messaging</strong> (length-prefixed JSON on stdin/stdout).
         </td>
       </tr>
 

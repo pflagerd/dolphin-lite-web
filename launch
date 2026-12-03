@@ -22,13 +22,26 @@
 //   ./launch --uninstall-url-handler   Undo that: delete the .desktop file
 //                                      and the wrapper script, and remove the
 //                                      line from ~/.config/mimeapps.list.
+//   ./launch --install-extension       Set up opening dolphin-lite-web: links
+//                                      as tabs in your everyday Chrome: writes
+//                                      Chrome's native messaging host file
+//                                      (no root) and extension/app.html, then
+//                                      tells you how to load extension/ once
+//                                      with "Load unpacked".
+//   ./launch --uninstall-extension     Undo that (remove the extension in
+//                                      chrome://extensions yourself).
 //   ./launch --serve [--port N] [DIR]  Also open a window when a link like
 //                                      http://localhost:7777/?dir=<path> is
 //                                      clicked (<path> relative to DIR, or
 //                                      absolute). Port: --port, else
 //                                      $DLW_PORT, else 7777. Ctrl-C stops it.
 //
-// One instance runs at a time: a second launch (or link) hands its directory
+// Tab or window: once the extension is installed and Chrome is running, a
+// dolphin-lite-web: link opens as a tab in Chrome; add ?window to the link
+// (dolphin-lite-web:some/dir/?window) for a separate window instead. Without
+// the extension, links always open a separate window.
+//
+// One window-mode instance runs at a time: a second launch (or link) hands its directory
 // to the running one over a Unix socket in $XDG_RUNTIME_DIR, so all windows
 // share one Chrome. It exits when its last window closes (except --serve).
 //
@@ -54,7 +67,8 @@ function die(msg) { console.error(`❌  ${msg}`); process.exit(1); }
 
 // ── Options ──────────────────────────────────────────────────────────────────
 function parseArgs(argv) {
-  const o = { serve: false, port: null, dir: null, url: null, base: null, install: false, uninstall: false };
+  const o = { serve: false, port: null, dir: null, url: null, base: null, install: false, uninstall: false,
+              installExt: false, uninstallExt: false };
   const value = (i, name) => { if (i >= argv.length) die(`${name} needs a value`); return argv[i]; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -65,6 +79,8 @@ function parseArgs(argv) {
     else if (a === '--base') o.base = value(++i, a);
     else if (a === '--install-url-handler') o.install = true;
     else if (a === '--uninstall-url-handler') o.uninstall = true;
+    else if (a === '--install-extension') o.installExt = true;
+    else if (a === '--uninstall-extension') o.uninstallExt = true;
     else if (a === '-h' || a === '--help') { printHelp(); process.exit(0); }
     else if (a === '--') { o.dir = argv[i + 1] ?? null; break; }
     else if (a.startsWith('-')) die(`Unknown option: ${a} (see --help)`);
@@ -101,7 +117,7 @@ function savedBounds(dir) {
 // dolphin-lite-web:///abs/path → /abs/path; dolphin-lite-web:rel/path (or
 // dolphin-lite-web://rel/path) → resolved against base. Percent-decoded.
 function dirFromUrl(url, base) {
-  const m = /^dolphin-lite-web:(.*)$/i.exec(url);
+  const m = /^(?:dolphin-lite-web|web\+dlw):(.*)$/i.exec(url);
   if (!m) die(`Not a dolphin-lite-web: link: ${url}`);
   let rest = m[1].split(/[?#]/)[0];
   if (rest.startsWith('//')) rest = rest.slice(2);
@@ -239,22 +255,181 @@ function uninstallUrlHandler() {
 const SOCK = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), `dolphin-lite-web-${process.getuid()}.sock`);
 
 // Ask the running instance to open dir. Resolves true if it did.
-function handOff(dir) {
+function handOff(dir, sock = SOCK, msg = { open: dir }) {
   return new Promise(resolve => {
-    const c = net.connect(SOCK);
+    const c = net.connect(sock);
     let answer = '';
     c.setTimeout(10000, () => { c.destroy(); resolve(false); });
-    c.on('connect', () => c.write(JSON.stringify({ open: dir }) + '\n'));
+    c.on('connect', () => c.write(JSON.stringify(msg) + '\n'));
     c.on('data', d => { answer += d; });
     c.on('end', () => resolve(answer.trim() === 'ok'));
     c.on('error', () => resolve(false));
   });
 }
 
+// ── Tabs in your everyday Chrome (extension/ + native messaging) ─────────────
+// The extension (extension/) runs launch as its native messaging host. Its
+// background worker keeps one host process as the "listener", which takes
+// links from launch --url over TABS_SOCK and passes them to the extension;
+// each tab runs its own host process (role "api") for its file operations.
+const EXT_DIR   = path.join(HERE, 'extension');
+const HOST_NAME = 'dolphin_lite_web';
+const TABS_SOCK = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), `dolphin-lite-web-tabs-${process.getuid()}.sock`);
+// Where Chrome and Chromium look for per-user host files on Linux
+// https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host-location
+const CONFIG = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+const HOST_DIRS = [
+  path.join(CONFIG, 'google-chrome', 'NativeMessagingHosts'),
+  path.join(CONFIG, 'chromium', 'NativeMessagingHosts'),
+];
+
+// The extension's ID follows from the public key in its manifest: the first
+// 32 hex digits of the key's SHA-256, written with the letters a–p.
+function extensionId() {
+  const key = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'manifest.json'), 'utf8')).key;
+  const hex = require('crypto').createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex');
+  return [...hex.slice(0, 32)].map(h => String.fromCharCode(97 + parseInt(h, 16))).join('');
+}
+
+// extension/app.html: index.html with the chromeApp shim loaded first (the
+// extension's sandbox page; regenerated by --install-extension)
+function writeAppHtml() {
+  const html = fs.readFileSync(INDEX, 'utf8');
+  const shim = '<script src="app-shim.js"></script>';
+  const i = html.search(/<script[\s>]/i);
+  if (i === -1) die('index.html has no <script>');
+  fs.writeFileSync(path.join(EXT_DIR, 'app.html'), html.slice(0, i) + shim + '\n' + html.slice(i));
+}
+
+function installExtension() {
+  writeAppHtml();
+  const id = extensionId();
+  const manifest = JSON.stringify({
+    name: HOST_NAME,
+    description: 'dolphin-lite-web (opens dolphin-lite-web: links as tabs)',
+    path: path.join(HERE, 'launch'),
+    type: 'stdio',
+    allowed_origins: [`chrome-extension://${id}/`],
+  }, null, 2) + '\n';
+  const written = [];
+  for (const dir of HOST_DIRS) {
+    // Chromium's only if Chromium has been used; Chrome's always
+    if (dir.includes('chromium') && !fs.existsSync(path.dirname(dir))) continue;
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, `${HOST_NAME}.json`);
+    fs.writeFileSync(f, manifest);
+    written.push(f);
+  }
+  console.log('✔  Wrote ' + [path.join(EXT_DIR, 'app.html'), ...written].join('\n   and '));
+  console.log('');
+  console.log('Once, in Chrome:');
+  console.log('  1. Open chrome://extensions');
+  console.log('  2. Turn on "Developer mode" (top right)');
+  console.log('  3. Click "Load unpacked" and choose');
+  console.log(`       ${EXT_DIR}`);
+  console.log(`  The extension's ID should be ${id}.`);
+  console.log('  4. Optional, for file:// pages: in its Details, turn on "Allow access to file URLs".');
+  console.log('');
+  console.log('After editing index.html, run --install-extension again and reload the extension.');
+}
+
+function uninstallExtension() {
+  for (const dir of HOST_DIRS) {
+    const f = path.join(dir, `${HOST_NAME}.json`);
+    try { fs.rmSync(f); console.log(`✔  Removed ${f}`); } catch {}
+  }
+  try { fs.rmSync(path.join(EXT_DIR, 'app.html')); } catch {}
+  console.log('Now remove "dolphin-lite-web" in chrome://extensions.');
+}
+
+// Chrome started this process as the extension's native messaging host
+function runNativeHost(defaultBase) {
+  const { nativeHost } = require(path.join(HERE, 'native-messaging.js'));
+  const { EventEmitter } = require('events');
+  let role = null, api = null, win = null, server = null;
+
+  const host = nativeHost({
+    onClose: () => {
+      if (win) win.emit('closed');
+      if (server) { server.close(); try { fs.unlinkSync(TABS_SOCK); } catch {} }
+      process.exit(0);
+    },
+    onMessage: async msg => {
+      if (role === null) {
+        role = msg.role;
+        if (role === 'listener') return startListener();
+        if (role === 'api') return startApi(msg.query || '');
+        return process.exit(1);
+      }
+      if (role === 'listener' && typeof msg.window === 'string') {
+        // A link with ?window: a separate window, as from the desktop
+        require('child_process').spawn(process.execPath, [path.join(HERE, 'launch'), '--url', msg.window],
+          { detached: true, stdio: 'ignore' }).unref();
+        return;
+      }
+      if (role === 'api' && typeof msg.op === 'string') {
+        let error = null, result = null;
+        try {
+          if (!Object.hasOwn(api, msg.op)) throw new Error(`Unknown operation: ${msg.op}`);
+          result = await api[msg.op](msg.args || {}, win);
+        } catch (e) { error = (e && e.message) || String(e); }
+        if (msg.id) host.send({ id: msg.id, error, result: result ?? null });
+      }
+    },
+  });
+
+  // Pass links from launch --url to the extension
+  function startListener() {
+    server = net.createServer(c => {
+      let buf = '';
+      c.on('data', d => {
+        buf += d;
+        const nl = buf.indexOf('\n'); if (nl === -1) return;
+        let ok = false;
+        try { const { link } = JSON.parse(buf.slice(0, nl)); if (typeof link === 'string') { host.send({ link }); ok = true; } } catch {}
+        c.end(ok ? 'ok\n' : 'error\n');
+      });
+      c.on('error', () => {});
+    });
+    const listen = () => new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(TABS_SOCK, () => { server.off('error', reject); resolve(); });
+    });
+    // A newer listener (another Chrome profile, or a restart) takes over
+    listen().catch(() => { try { fs.unlinkSync(TABS_SOCK); } catch {} return listen(); })
+      .catch(e => { console.error(`listener: ${e.message}`); process.exit(1); });
+  }
+
+  // One tab: resolve its link to a directory, then answer its calls
+  function startApi(query) {
+    const q = new URLSearchParams(query);
+    let dir = q.get('dir');
+    const link = q.get('link');
+    if (link) {
+      const m = /^(?:dolphin-lite-web|web\+dlw):(.*)$/i.exec(link);
+      let rest = m ? m[1].split(/[?#]/)[0] : '';
+      if (rest.startsWith('//')) rest = rest.slice(2);
+      try { dir = path.resolve(defaultBase, decodeURIComponent(rest) || '.'); }
+      catch { return host.send({ fatal: `Badly encoded link: ${link}` }); }
+    }
+    dir = dir || os.homedir();
+    if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return host.send({ fatal: `Not a directory: ${dir}` });
+    dir = fs.realpathSync(dir);
+    api = makeApi(dir);
+    win = new EventEmitter();
+    win.send = (name, data) => host.send({ event: name, data: data ?? null });
+    host.send({ ready: { query: `?dir=${encodeURIComponent(dir).replace(/%2F/g, '/')}` } });
+  }
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 (async () => {
-  const opt = parseArgs(process.argv.slice(2));
   const defaultBase = path.dirname(HERE);   // the directory that contains this checkout
+  if (require(path.join(HERE, 'native-messaging.js')).isNativeHostLaunch()) return runNativeHost(defaultBase);
+  const opt = parseArgs(process.argv.slice(2));
+
+  if (opt.installExt) return installExtension();
+  if (opt.uninstallExt) return uninstallExtension();
 
   if (opt.uninstall) return uninstallUrlHandler();
   if (opt.install) {
@@ -272,6 +447,16 @@ function handOff(dir) {
     die(`Not a directory: ${startDir}`);
   }
   startDir = fs.realpathSync(startDir);
+
+  // A link without ?window: a tab in Chrome, if the extension is listening
+  if (opt.url !== null && !/[?&]window(=|&|#|$)/.test(opt.url)) {
+    const link = 'dolphin-lite-web://' + encodeURI(startDir);
+    if (await handOff(startDir, TABS_SOCK, { link })) {
+      console.log(`🐬 Opened ${startDir} as a tab in Chrome`);
+      return;
+    }
+    // Otherwise fall through to a separate window
+  }
 
   // Already running? Hand over and stop here (not for --serve, which must
   // keep running to own its port).
