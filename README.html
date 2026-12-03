@@ -192,6 +192,8 @@ main {
 .prose { color: var(--text-2); font-size: 14px; }
 .prose a { color: var(--accent); }
 .prose code { font-family: var(--font-mono); font-size: 12.5px; color: var(--accent-gold); }
+.prose + .prose { margin-top: 10px; }
+.prose-pre { margin: 10px 0; padding: 12px 16px; background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; font-family: var(--font-mono); font-size: 12.5px; color: var(--accent-gold); overflow-x: auto; }
 
 /* ── Section heading ── */
 .section-label {
@@ -399,11 +401,11 @@ header        { animation: fadeUp .4s ease both; }
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <div class="step-note">Run <code>./launch [DIR]</code> — opens DIR (default: the current directory) in a Chrome window; exits when the window closes.</div>
+        <div class="step-note">Run <code>./launch [DIR]</code> — opens DIR (default: the current directory) in a Chrome window. If dolphin-lite-web is already running, the window opens in that one; it exits when its last window closes.</div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-note">Or run <code>./launch --serve [--port N] [DIR]</code> and put links like <code>http://localhost:7777/?dir=some/sub/dir/</code> in any page: clicking one opens that directory (relative to DIR, or absolute) in a new window, and the page with the link stays where it is.</div>
+        <div class="step-note">For links from other pages, run <code>./launch --install-url-handler</code> once; then a link like <code>&lt;a href="dolphin-lite-web:some/sub/dir/"&gt;</code> starts dolphin-lite-web on that directory. See <a href="#links">Links from other pages</a>.</div>
       </div>
       <div class="step">
         <div class="step-num">4</div>
@@ -429,6 +431,50 @@ header        { animation: fadeUp .4s ease both; }
     <code>204 No Content</code>.
   </p>
 
+  <!-- Links -->
+  <div class="section-label" id="links">Links from other pages</div>
+  <p class="prose">
+    <strong>The <code>dolphin-lite-web:</code> link type.</strong>
+    <code>./launch --install-url-handler [BASE]</code> registers this checkout with your desktop
+    (a <code>.desktop</code> file in <code>~/.local/share/applications</code>, a two-line script
+    <code>~/.local/bin/dolphin-lite-web-url-handler</code>, and
+    <code>xdg-mime default</code>; see the
+    <a href="https://specifications.freedesktop.org/mime-apps-spec/latest/">MIME applications spec</a>).
+    After that, clicking a link starts dolphin-lite-web on its directory, or hands the
+    directory to the one already running:
+  </p>
+  <p class="prose">
+    <code>dolphin-lite-web:dpp/InterviewQuestions/</code> — relative to BASE (default: the
+    directory that contains this checkout, so a clone in <code>repo/.dolphin-lite-web/</code>
+    makes links relative to <code>repo/</code>).<br>
+    <code>dolphin-lite-web:///home/me/some/dir/</code> — absolute. Spaces as <code>%20</code>.<br>
+    <code>./launch --uninstall-url-handler</code> removes the registration.
+  </p>
+  <p class="prose">
+    <strong>Chrome asks before each one</strong> ("Open xdg-open?"). Two ways to stop that:
+    tick "Always allow &lt;site&gt; to open links of this type" in that dialog, or allow the
+    site by policy
+    (<a href="https://chromeenterprise.google/policies/#AutoLaunchProtocolsFromOrigins">AutoLaunchProtocolsFromOrigins</a>),
+    which needs root. For Google Chrome:
+  </p>
+  <pre class="prose-pre">sudo mkdir -p /etc/opt/chrome/policies/managed
+sudo tee /etc/opt/chrome/policies/managed/dolphin-lite-web.json &lt;&lt;'EOF'
+{ "AutoLaunchProtocolsFromOrigins": [
+    { "protocol": "dolphin-lite-web",
+      "allowed_origins": [ "http://localhost:63342" ] } ] }
+EOF</pre>
+  <p class="prose">
+    (Chromium reads <code>/etc/chromium/policies/managed/</code> instead.) Restart Chrome, then
+    check <code>chrome://policy</code>. <code>http://localhost:63342</code> is the origin of
+    pages served by JetBrains IDEs; list the origins of your own pages.
+  </p>
+  <p class="prose">
+    <strong>Or plain http links:</strong> <code>./launch --serve [--port N] [DIR]</code> listens on
+    <code>127.0.0.1:7777</code>; a link like <code>http://localhost:7777/?dir=some/sub/dir/</code>
+    (relative to DIR, or absolute) opens that directory and answers 204, so the page with the link
+    stays put. This needs <code>--serve</code> to be running already.
+  </p>
+
   <!-- Files -->
   <div class="section-label">Project files</div>
 
@@ -447,10 +493,11 @@ header        { animation: fadeUp .4s ease both; }
         <td class="file-type"><span class="pill pill-script">script</span></td>
         <td class="file-desc">
           <strong>The launcher</strong> (<code>#!/usr/bin/node</code>).
-          Parses the options, picks the Chrome profile (a temporary one per window,
-          or <code>~/.cache/dolphin-lite-web/chrome-serve</code> for <code>--serve</code>),
-          serves <code>index.html</code>, wires in <code>api.js</code>, and runs the
-          <code>--serve</code> link listener.
+          Parses the options; installs the <code>dolphin-lite-web:</code> link handler;
+          makes sure only one instance runs (later launches hand their directory over a Unix
+          socket in <code>$XDG_RUNTIME_DIR</code>); starts Chrome with the profile
+          <code>~/.cache/dolphin-lite-web/chrome</code>; serves <code>index.html</code>;
+          wires in <code>api.js</code>; and runs the <code>--serve</code> link listener.
         </td>
       </tr>
 

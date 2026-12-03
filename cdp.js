@@ -25,6 +25,9 @@ class CDP extends EventEmitter {
         if (text) this._dispatch(JSON.parse(text));
       }
     });
+    // A pipe error means Chrome has gone; 'close' follows and handles it
+    fromChrome.on('error', () => {});
+    toChrome.on('error', () => {});
     fromChrome.on('close', () => {
       for (const { reject } of this._pending.values()) reject(new Error('Chrome closed the pipe'));
       this._pending.clear();

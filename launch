@@ -3,24 +3,41 @@
 // Dolphin Lite Web launcher.
 //
 //   ./launch [DIR]                     Open DIR (default: the current
-//                                      directory) in a Chrome window. Exits
-//                                      when the window closes.
-//   ./launch --serve [--port N] [DIR]  Stay running and open a window whenever
-//                                      a link like this is clicked in any
-//                                      browser on this machine:
-//                                        http://localhost:7777/?dir=<path>
-//                                      <path> is relative to DIR, or absolute.
-//                                      Port: --port, else $DLW_PORT, else 7777.
-//                                      Ctrl-C stops it.
+//                                      directory) in a Chrome window.
+//   ./launch --url URL [--base DIR]    Open the directory a dolphin-lite-web:
+//                                      link names (this is what the link
+//                                      handler runs):
+//                                        dolphin-lite-web:///abs/path/
+//                                        dolphin-lite-web:rel/path/  (relative
+//                                          to --base, default: the directory
+//                                          that contains this checkout)
+//   ./launch --install-url-handler [BASE]
+//                                      Register this checkout as the handler
+//                                      for dolphin-lite-web: links (a .desktop
+//                                      file in ~/.local/share/applications and
+//                                      xdg-mime). BASE is what relative links
+//                                      are relative to (default: the
+//                                      directory that contains this checkout).
+//   ./launch --uninstall-url-handler   Remove that registration.
+//   ./launch --serve [--port N] [DIR]  Also open a window when a link like
+//                                      http://localhost:7777/?dir=<path> is
+//                                      clicked (<path> relative to DIR, or
+//                                      absolute). Port: --port, else
+//                                      $DLW_PORT, else 7777. Ctrl-C stops it.
+//
+// One instance runs at a time: a second launch (or link) hands its directory
+// to the running one over a Unix socket in $XDG_RUNTIME_DIR, so all windows
+// share one Chrome. It exits when its last window closes (except --serve).
 //
 // node drives Chrome over the DevTools protocol through a pipe (see
 // chrome-app.js); the page's file operations are answered by api.js. Apart
-// from the --serve link listener, no port is opened. Chrome: the first of
-// google-chrome, google-chrome-stable, chromium, chromium-browser on PATH,
-// or $CHROME_APP_BROWSER. Uses only node's built-in modules.
+// from the --serve link listener, no TCP port is opened. Chrome: the first
+// of google-chrome, google-chrome-stable, chromium, chromium-browser on
+// PATH, or $CHROME_APP_BROWSER. Uses only node's built-in modules.
 
 const fs   = require('fs');
 const os   = require('os');
+const net  = require('net');
 const path = require('path');
 
 const HERE = path.dirname(fs.realpathSync(__filename));   // works through a symlink
@@ -34,12 +51,17 @@ function die(msg) { console.error(`❌  ${msg}`); process.exit(1); }
 
 // ── Options ──────────────────────────────────────────────────────────────────
 function parseArgs(argv) {
-  const o = { serve: false, port: null, dir: null };
+  const o = { serve: false, port: null, dir: null, url: null, base: null, install: false, uninstall: false };
+  const value = (i, name) => { if (i >= argv.length) die(`${name} needs a value`); return argv[i]; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--serve') o.serve = true;
-    else if (a === '--port') o.port = argv[++i];
+    else if (a === '--port') o.port = value(++i, a);
     else if (a.startsWith('--port=')) o.port = a.slice('--port='.length);
+    else if (a === '--url') o.url = value(++i, a);
+    else if (a === '--base') o.base = value(++i, a);
+    else if (a === '--install-url-handler') o.install = true;
+    else if (a === '--uninstall-url-handler') o.uninstall = true;
     else if (a === '-h' || a === '--help') { printHelp(); process.exit(0); }
     else if (a === '--') { o.dir = argv[i + 1] ?? null; break; }
     else if (a.startsWith('-')) die(`Unknown option: ${a} (see --help)`);
@@ -72,29 +94,123 @@ function savedBounds(dir) {
   } catch { return { width: 1280, height: 900 }; }
 }
 
+// ── dolphin-lite-web: links ──────────────────────────────────────────────────
+// dolphin-lite-web:///abs/path → /abs/path; dolphin-lite-web:rel/path (or
+// dolphin-lite-web://rel/path) → resolved against base. Percent-decoded.
+function dirFromUrl(url, base) {
+  const m = /^dolphin-lite-web:(.*)$/i.exec(url);
+  if (!m) die(`Not a dolphin-lite-web: link: ${url}`);
+  let rest = m[1].split(/[?#]/)[0];
+  if (rest.startsWith('//')) rest = rest.slice(2);
+  let p;
+  try { p = decodeURIComponent(rest); } catch { die(`Badly encoded link: ${url}`); }
+  return path.resolve(base, p || '.');
+}
+
+// Quote for a POSIX shell: 'it'\''s'
+function shQuote(a) { return "'" + a.replace(/'/g, "'\\''") + "'"; }
+
+const APPS_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'applications');
+const DESKTOP  = 'dolphin-lite-web-url-handler.desktop';
+// The .desktop file runs this small script rather than launch itself: some
+// xdg-open versions split Exec= at spaces and ignore its quoting, and this
+// checkout's path may contain spaces.
+const WRAPPER  = path.join(os.homedir(), '.local', 'bin', 'dolphin-lite-web-url-handler');
+
+function run(cmd, args) {
+  const r = require('child_process').spawnSync(cmd, args, { stdio: 'inherit' });
+  return !r.error && r.status === 0;
+}
+
+function installUrlHandler(base) {
+  fs.mkdirSync(APPS_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(WRAPPER), { recursive: true });
+  fs.writeFileSync(WRAPPER, [
+    '#!/bin/sh',
+    '# Written by dolphin-lite-web/launch --install-url-handler',
+    `exec ${shQuote(path.join(HERE, 'launch'))} --base ${shQuote(base)} --url "$1"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  if (/[\s"'\\$`%]/.test(WRAPPER)) die(`Your home directory's path has characters a .desktop Exec= line cannot hold: ${WRAPPER}`);
+  const exec = `${WRAPPER} %u`;
+  fs.writeFileSync(path.join(APPS_DIR, DESKTOP), [
+    '[Desktop Entry]',
+    'Type=Application',
+    'Name=Dolphin Lite Web (link handler)',
+    `Exec=${exec}`,
+    'MimeType=x-scheme-handler/dolphin-lite-web;',
+    'NoDisplay=true',
+    'Terminal=false',
+    '',
+  ].join('\n'));
+  run('update-desktop-database', [APPS_DIR]);     // optional; refreshes the cache
+  if (!run('xdg-mime', ['default', DESKTOP, 'x-scheme-handler/dolphin-lite-web'])) {
+    die('xdg-mime failed (is xdg-utils installed?)');
+  }
+  console.log(`✔  dolphin-lite-web: links now run ${path.join(HERE, 'launch')}`);
+  console.log(`   Relative links are relative to ${base}`);
+  console.log(`   Try: xdg-open 'dolphin-lite-web:///${os.homedir().replace(/^\//, '')}/'`);
+}
+
+function uninstallUrlHandler() {
+  try { fs.rmSync(path.join(APPS_DIR, DESKTOP)); } catch {}
+  try { fs.rmSync(WRAPPER); } catch {}
+  run('update-desktop-database', [APPS_DIR]);
+  console.log(`✔  Removed ${path.join(APPS_DIR, DESKTOP)} and ${WRAPPER}`);
+  console.log('   (xdg-mime keeps a dangling default in ~/.config/mimeapps.list until something else claims the scheme; it is harmless.)');
+}
+
+// ── One instance: hand directories to the running one ───────────────────────
+const SOCK = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), `dolphin-lite-web-${process.getuid()}.sock`);
+
+// Ask the running instance to open dir. Resolves true if it did.
+function handOff(dir) {
+  return new Promise(resolve => {
+    const c = net.connect(SOCK);
+    let answer = '';
+    c.setTimeout(10000, () => { c.destroy(); resolve(false); });
+    c.on('connect', () => c.write(JSON.stringify({ open: dir }) + '\n'));
+    c.on('data', d => { answer += d; });
+    c.on('end', () => resolve(answer.trim() === 'ok'));
+    c.on('error', () => resolve(false));
+  });
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 (async () => {
   const opt = parseArgs(process.argv.slice(2));
+  const defaultBase = path.dirname(HERE);   // the directory that contains this checkout
 
-  let startDir = process.cwd();
-  if (opt.dir !== null) {
-    let st = null;
-    try { st = fs.statSync(opt.dir); } catch {}
-    if (!st || !st.isDirectory()) die(`Not a directory: ${opt.dir}`);
-    startDir = fs.realpathSync(opt.dir);
+  if (opt.uninstall) return uninstallUrlHandler();
+  if (opt.install) {
+    const base = opt.dir === null ? defaultBase : opt.dir;
+    if (!fs.statSync(base, { throwIfNoEntry: false })?.isDirectory()) die(`Not a directory: ${base}`);
+    return installUrlHandler(fs.realpathSync(base));
   }
 
-  // Chrome refuses DevTools control of the default profile (Chrome 136+), and
-  // two Chromes cannot share one profile, so: --serve keeps one profile under
-  // ~/.cache; a one-off window gets a temporary one, deleted on exit.
-  const cache = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'dolphin-lite-web');
-  fs.mkdirSync(cache, { recursive: true });
-  const profileDir = opt.serve ? path.join(cache, 'chrome-serve') : fs.mkdtempSync(path.join(cache, 'chrome-'));
-  const removeTempProfile = () => { if (!opt.serve) { try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {} } };
+  let startDir = process.cwd();
+  if (opt.url !== null) startDir = dirFromUrl(opt.url, opt.base ?? defaultBase);
+  else if (opt.dir !== null) startDir = path.resolve(opt.dir);
+  if (!fs.statSync(startDir, { throwIfNoEntry: false })?.isDirectory()) {
+    // From a link there is no terminal to read this; tell the desktop too
+    run('notify-send', ['dolphin-lite-web', `Not a directory: ${startDir}`]);
+    die(`Not a directory: ${startDir}`);
+  }
+  startDir = fs.realpathSync(startDir);
 
+  // Already running? Hand over and stop here (not for --serve, which must
+  // keep running to own its port).
+  if (!opt.serve && await handOff(startDir)) {
+    console.log(`🐬 Opened ${startDir} in the running dolphin-lite-web`);
+    return;
+  }
+
+  // Chrome refuses DevTools control of its default profile (Chrome 136+);
+  // this one is ours alone, since only one instance runs.
+  const cache = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'dolphin-lite-web');
   const app = new ChromeApp({
     origin: ORIGIN,
-    profileDir,
+    profileDir: path.join(cache, 'chrome'),
     handlers: makeApi(startDir),
     // Only the page itself is served
     serve: async url => url.pathname === '/'
@@ -102,6 +218,52 @@ function savedBounds(dir) {
       : null,
   });
   app.on('error', e => die(`Chrome: ${e.message}`));
+
+  const openDir = dir => app.open(`/?dir=${encodeURIComponent(dir).replace(/%2F/g, '/')}`, savedBounds(startDir));
+
+  // Become the running instance: listen on SOCK. A socket file left by a
+  // crashed instance (nothing answers) is removed first.
+  const server = net.createServer(c => {
+    let buf = '';
+    c.on('data', async d => {
+      buf += d;
+      const nl = buf.indexOf('\n');
+      if (nl === -1) return;
+      let ok = false;
+      try {
+        const { open } = JSON.parse(buf.slice(0, nl));
+        console.log(`  open : ${open}`);
+        await openDir(open);
+        ok = true;
+      } catch (e) { console.error(`  open failed: ${e.message}`); }
+      c.end(ok ? 'ok\n' : 'error\n');
+    });
+    c.on('error', () => {});
+  });
+  const listen = () => new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(SOCK, () => { server.off('error', reject); resolve(); });
+  });
+  try {
+    await listen();
+  } catch (e) {
+    if (e.code !== 'EADDRINUSE') die(e.message);
+    if (!opt.serve && await handOff(startDir)) return;   // lost a race to another launch
+    try { fs.unlinkSync(SOCK); } catch {}
+    try { await listen(); } catch (e2) { die(`Cannot listen on ${SOCK}: ${e2.message}`); }
+  }
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    try { fs.unlinkSync(SOCK); } catch {}
+    await app.close();
+    process.exit(0);
+  };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, stop);
+  if (!opt.serve) app.on('idle', stop);    // the last window closed
 
   // Reload open windows when index.html is edited (stands in for nodemon)
   let reloadTimer = null;
@@ -112,23 +274,10 @@ function savedBounds(dir) {
     });
   } catch {}
 
-  const openDir = dir => app.open(`/?dir=${encodeURIComponent(dir).replace(/%2F/g, '/')}`, savedBounds(startDir));
-
-  let stopping = false;
-  const stop = async () => {
-    if (stopping) return;
-    stopping = true;
-    await app.close();
-    removeTempProfile();
-    process.exit(0);
-  };
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, stop);
-
   console.log('🐬 Dolphin Lite Web');
   console.log(`  Dir  : ${startDir}`);
 
   if (!opt.serve) {
-    app.on('idle', stop);                  // the window closed
     await openDir(startDir);
     return;
   }
