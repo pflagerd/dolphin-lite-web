@@ -459,15 +459,11 @@ header        { animation: fadeUp .4s ease both; }
     and the extension are running.
   </p>
   <p class="prose">
-    <strong>Workbench (experimental).</strong> The extension's toolbar button opens <code>workbench.html</code>, an
-    IntelliJ-style frame: icon stripes on the left and right, tool panels on the left, right and bottom, a tabbed main
-    pane, drag bars, and a status bar. Every panel is an <code>iframe</code> holding an app: a dolphin-lite-web tab, another
-    extension's page, or any page that allows framing, such as pflagerd/terminal's local server in the bottom panel.
-    Each framed dolphin-lite-web gets its own native host, as a tab would. The layout is saved in
-    <code>~/.config/dolphin-lite-web/prefs.json</code> (<code>workbench.layout</code>), and the apps can be chosen there
-    (<code>workbench.config</code>); <code>extension/workbench-help.html</code> has the details. The extension asks for
-    access to <code>127.0.0.1</code> and <code>localhost</code> only so that Chrome sends the terminal's login cookie
-    inside the frame.
+    <strong>In the workbench.</strong> A dolphin-lite-web tab refuses to run inside another page's frame, except inside
+    <a href="https://github.com/pflagerd/workbench">pflagerd/workbench</a> (extension ID
+    <code>eplpknohkbedmgnfakaoiekcoolfalmb</code>), whose panels hold apps. There each panel gets its own native host,
+    as a tab of its own would. To allow another framing extension, add its origin to <code>FRAME_ANCESTORS</code> in
+    <code>extension/tab.js</code> and its ID to <code>extension_ids</code> in <code>extension/manifest.json</code>.
   </p>
 
   <!-- Links -->

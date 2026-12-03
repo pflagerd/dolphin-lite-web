@@ -7,15 +7,8 @@
   "permissions": [
     "nativeMessaging"
   ],
-  "host_permissions": [
-    "http://127.0.0.1/*",
-    "http://localhost/*"
-  ],
   "background": {
     "service_worker": "background.js"
-  },
-  "action": {
-    "default_title": "Open the workbench"
   },
   "content_scripts": [
     {
@@ -43,6 +36,17 @@
       ],
       "matches": [
         "<all_urls>"
+      ],
+      "extension_ids": [
+        "eplpknohkbedmgnfakaoiekcoolfalmb"
+      ]
+    },
+    {
+      "resources": [
+        "app.html"
+      ],
+      "extension_ids": [
+        "eplpknohkbedmgnfakaoiekcoolfalmb"
       ]
     }
   ]
