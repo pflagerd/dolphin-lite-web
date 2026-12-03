@@ -378,11 +378,11 @@ header        { animation: fadeUp .4s ease both; }
     </svg>
     <div class="header-text">
       <h1>Dolphin Lite Web</h1>
-      <div class="subtitle">A KDE Dolphin–style file explorer · Node.js + Chrome DevTools protocol · Breeze Dark theme</div>
+      <div class="subtitle">A KDE Dolphin–style file explorer · Node.js + Chrome DevTools protocol · Breeze Light and Dark themes</div>
       <div class="badges">
         <span class="badge badge-blue">Node.js</span>
         <span class="badge badge-blue">No dependencies</span>
-        <span class="badge badge-gold">Breeze Dark</span>
+        <span class="badge badge-gold">Breeze Light / Dark</span>
         <span class="badge badge-green">No build step</span>
       </div>
     </div>
@@ -593,7 +593,7 @@ EOF</pre>
         <td class="file-type"><span class="pill pill-client">client</span></td>
         <td class="file-desc">
           <strong>The entire browser-side application — HTML, CSS, and JavaScript in one file.</strong>
-          Renders the Breeze Dark UI: toolbar with Back / Forward / Up / Refresh, a
+          Renders the Breeze UI (Light or Dark: by default it follows Chrome's light/dark mode through <code>prefers-color-scheme</code>; the toolbar's half-circle button cycles Auto → Light → Dark and remembers the choice in <code>~/.config/dolphin-lite-web/prefs.json</code>): toolbar with Back / Forward / Up / Refresh, a
           clickable breadcrumb bar that switches to an editable path input on click (Ctrl+L),
           a Places sidebar with section headers and active-item indicator, three view modes
           (Icons, Compact, Details), inline rename, drag-box multi-selection, a context menu,
@@ -666,7 +666,7 @@ EOF</pre>
   <span style="color:var(--border-hi)">·</span>
   <span>Node.js + Chrome DevTools protocol + Vanilla JS</span>
   <span style="color:var(--border-hi)">·</span>
-  <span>Breeze Dark — KDE color palette</span>
+  <span>Breeze Light / Dark — KDE color palettes</span>
 </footer>
 
 </body>

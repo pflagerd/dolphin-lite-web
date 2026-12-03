@@ -7,7 +7,11 @@
 <title>Dolphin</title>
 <style>
 /* ═══════════════════════════════════════════════════════════
-   BREEZE DARK THEME  — KDE color palette
+   THEMES — KDE Breeze color palettes
+   Breeze Dark is the default below. Breeze Light applies when the
+   browser prefers a light scheme (prefers-color-scheme, which Chrome
+   takes from its Appearance → Mode setting or the desktop), or when the
+   theme button forces it: <html data-theme="light|dark"> overrides.
 ═══════════════════════════════════════════════════════════ */
 :root {
   --bg-base:          #1b2224;
@@ -31,6 +35,19 @@
   --accent-warn:      #f67400;
   --scrollbar-track:  #1e2427;
   --scrollbar-thumb:  #3d4347;
+  --scrollbar-thumb-hover: #4a5057;
+  --bg-active:        rgba(255,255,255,.12);
+  --bg-menu:          #2d3237;
+  --bg-tooltip:       #0d1011;
+  --border-strong:    #4a5057;
+  --edge-dark:        rgba(0,0,0,.4);
+  --row-line:         rgba(255,255,255,.03);
+  --row-line-2:       rgba(255,255,255,.04);
+  --file-body:        #3d4347;
+  --file-fold:        #525a62;
+  --empty-folder:     #3d4347;
+  --empty-folder-dark:#31363b;
+  color-scheme:       dark;
   --font-ui:          'Noto Sans', 'DejaVu Sans', 'Segoe UI', 'Liberation Sans', sans-serif;
   --font-mono:        'Noto Mono', 'DejaVu Sans Mono', 'Consolas', monospace;
   --radius-sm:        3px;
@@ -39,6 +56,76 @@
   --sidebar-w:        210px;
   --toolbar-h:        42px;
   --status-h:         24px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg-base:          #fcfcfc;
+    --bg-panel:         #eff0f1;
+    --bg-toolbar:       #e3e5e7;
+    --bg-hover:         rgba(0,0,0,.05);
+    --bg-selected:      #1d99f3;
+    --bg-selected-dim:  rgba(29,153,243,.18);
+    --bg-input:         #ffffff;
+    --bg-dialog:        #f7f7f8;
+    --bg-row-alt:       rgba(0,0,0,.025);
+    --text-primary:     #232629;
+    --text-secondary:   #5a6266;
+    --text-dim:         #7f8c8d;
+    --text-selected:    #ffffff;
+    --border:           #d1d5d9;
+    --border-light:     #c4c9cd;
+    --accent:           #1d99f3;
+    --accent-hover:     #1583d4;
+    --scrollbar-track:  #eff0f1;
+    --scrollbar-thumb:  #c4c9cd;
+    --scrollbar-thumb-hover: #aab0b5;
+    --bg-active:        rgba(0,0,0,.1);
+    --bg-menu:          #ffffff;
+    --bg-tooltip:       #ffffff;
+    --border-strong:    #aab0b5;
+    --edge-dark:        rgba(0,0,0,.12);
+    --row-line:         rgba(0,0,0,.04);
+    --row-line-2:       rgba(0,0,0,.05);
+    --file-body:        #dfe2e5;
+    --file-fold:        #c4c9cd;
+    --empty-folder:     #d1d5d9;
+    --empty-folder-dark:#c4c9cd;
+    color-scheme:       light;
+  }
+}
+:root[data-theme="light"] {
+  --bg-base:          #fcfcfc;
+  --bg-panel:         #eff0f1;
+  --bg-toolbar:       #e3e5e7;
+  --bg-hover:         rgba(0,0,0,.05);
+  --bg-selected:      #1d99f3;
+  --bg-selected-dim:  rgba(29,153,243,.18);
+  --bg-input:         #ffffff;
+  --bg-dialog:        #f7f7f8;
+  --bg-row-alt:       rgba(0,0,0,.025);
+  --text-primary:     #232629;
+  --text-secondary:   #5a6266;
+  --text-dim:         #7f8c8d;
+  --text-selected:    #ffffff;
+  --border:           #d1d5d9;
+  --border-light:     #c4c9cd;
+  --accent:           #1d99f3;
+  --accent-hover:     #1583d4;
+  --scrollbar-track:  #eff0f1;
+  --scrollbar-thumb:  #c4c9cd;
+  --scrollbar-thumb-hover: #aab0b5;
+  --bg-active:        rgba(0,0,0,.1);
+  --bg-menu:          #ffffff;
+  --bg-tooltip:       #ffffff;
+  --border-strong:    #aab0b5;
+  --edge-dark:        rgba(0,0,0,.12);
+  --row-line:         rgba(0,0,0,.04);
+  --row-line-2:       rgba(0,0,0,.05);
+  --file-body:        #dfe2e5;
+  --file-fold:        #c4c9cd;
+  --empty-folder:     #d1d5d9;
+  --empty-folder-dark:#c4c9cd;
+  color-scheme:       light;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -58,7 +145,7 @@ html, body {
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #4a5057; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
 /* ─── App Shell ─────────────────────────────────────────── */
 #app {
@@ -78,7 +165,7 @@ html, body {
   height: var(--toolbar-h);
   min-height: var(--toolbar-h);
   background: var(--bg-toolbar);
-  border-bottom: 1px solid rgba(0,0,0,.4);
+  border-bottom: 1px solid var(--edge-dark);
   padding: 0 6px;
   flex-shrink: 0;
 }
@@ -107,7 +194,7 @@ html, body {
   padding: 0;
 }
 .btn-icon:hover:not(:disabled) { background: var(--bg-hover); }
-.btn-icon:active:not(:disabled) { background: rgba(255,255,255,.12); }
+.btn-icon:active:not(:disabled) { background: var(--bg-active); }
 .btn-icon:disabled { opacity: 0.35; cursor: default; }
 .btn-icon.active { background: var(--bg-selected-dim); color: var(--accent); }
 .btn-icon svg { display: block; }
@@ -464,7 +551,7 @@ body.col-resizing * { cursor: col-resize !important; }
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 300px;
-  border-bottom: 1px solid rgba(255,255,255,.03);
+  border-bottom: 1px solid var(--row-line);
 }
 .detail-table tbody tr { cursor: pointer; transition: background var(--transition); }
 .detail-table tbody tr:hover { background: var(--bg-hover); }
@@ -535,7 +622,7 @@ body.col-resizing * { cursor: col-resize !important; }
   height: var(--status-h);
   min-height: var(--status-h);
   background: var(--bg-toolbar);
-  border-top: 1px solid rgba(0,0,0,.4);
+  border-top: 1px solid var(--edge-dark);
   padding: 0 10px;
   font-size: 11.5px;
   color: var(--text-secondary);
@@ -563,7 +650,7 @@ body.col-resizing * { cursor: col-resize !important; }
 #ctx-menu {
   position: fixed;
   z-index: 1000;
-  background: #2d3237;
+  background: var(--bg-menu);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   min-width: 200px;
@@ -648,7 +735,7 @@ body.col-resizing * { cursor: col-resize !important; }
   cursor: pointer;
   transition: background var(--transition), border-color var(--transition);
 }
-.btn:hover { background: var(--bg-hover); border-color: #4a5057; }
+.btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.danger { background: var(--accent-danger); border-color: var(--accent-danger); color: #fff; }
@@ -658,7 +745,7 @@ body.col-resizing * { cursor: col-resize !important; }
 .prop-row {
   display: flex;
   padding: 4px 0;
-  border-bottom: 1px solid rgba(255,255,255,.04);
+  border-bottom: 1px solid var(--row-line-2);
   font-size: 12px;
 }
 .prop-label { width: 110px; color: var(--text-dim); flex-shrink: 0; }
@@ -668,7 +755,7 @@ body.col-resizing * { cursor: col-resize !important; }
 #tooltip {
   position: fixed;
   z-index: 9999;
-  background: #0d1011;
+  background: var(--bg-tooltip);
   color: var(--text-primary);
   font-size: 11.5px;
   line-height: 1.5;
@@ -785,12 +872,20 @@ body.col-resizing * { cursor: col-resize !important; }
         <path d="M8 7v4M6 9h4" stroke="#c9991e" stroke-width="1.5" stroke-linecap="round"/>
       </svg>
     </button>
+    <div class="toolbar-sep"></div>
+    <!-- Theme: cycles Auto (follow Chrome) → Light → Dark. The tip is set by applyTheme(). -->
+    <button class="btn-icon" id="btn-theme" data-tip="Theme">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <circle cx="8" cy="8" r="5.5"/>
+        <path d="M8 2.5a5.5 5.5 0 010 11z" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
   </div>
 
   <!-- SEARCH BAR -->
   <div id="search-bar" class="hidden">
     <span data-tip="Search files in the current folder&#10;Shell wildcards supported by default:&#10;  *      any sequence of characters&#10;  ?      any single character&#10;  [abc]  any character in the set&#10;  [!abc] any character NOT in the set&#10;Plain text searches as a substring&#10;Ctrl + F  to open · Esc to close" style="display:flex;align-items:center;gap:5px;cursor:default">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#a1acaf" stroke-width="1.8" stroke-linecap="round">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="stroke:var(--text-secondary)" stroke-width="1.8" stroke-linecap="round">
         <circle cx="6.5" cy="6.5" r="4"/><path d="M9.5 9.5L13 13"/>
       </svg>
       <label>Search:</label>
@@ -932,29 +1027,59 @@ const apiCopy   = (s, d)          => api('copy', { src: s, dest: d });
 const apiSearch = (p, q, regex, cs, sh) => api('search', { path: p, query: q, regex: !!regex, caseSensitive: !!cs, showHidden: !!sh });
 const apiSettingsGet  = (p)        => api('settingsGet', { path: p });
 const apiSettingsPost = (p, s)     => api('settingsPost', { path: p, settings: s });
+const apiPrefsGet     = ()         => api('prefsGet');
+const apiPrefsSet     = (prefs)    => api('prefsSet', { prefs });
+
+// ─── Theme ──────────────────────────────────────────────────────────────────
+// 'auto' follows the browser's prefers-color-scheme (see the CSS at the top);
+// 'light' / 'dark' force one via <html data-theme>. Kept in the per-user
+// prefs file, and in localStorage where the page has one (window mode; the
+// sandboxed tab page has no storage), so a forced theme shows without a flash.
+const THEMES = ['auto', 'light', 'dark'];
+const THEME_TIP = {
+  auto:  'Theme: Auto (follows Chrome)\nClick for Light',
+  light: 'Theme: Light\nClick for Dark',
+  dark:  'Theme: Dark\nClick for Auto (follows Chrome)',
+};
+let theme = 'auto';
+function applyTheme(t) {
+  theme = THEMES.includes(t) ? t : 'auto';
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  const b = document.getElementById('btn-theme');
+  if (b) b.dataset.tip = THEME_TIP[theme];
+  try { localStorage.setItem('dlw-theme', theme); } catch {}
+}
+try { applyTheme(localStorage.getItem('dlw-theme')); } catch { applyTheme('auto'); }
+function cycleTheme() {
+  applyTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
+  apiPrefsSet({ theme }).catch(e => showErr(`Saving the theme failed: ${e.message}`));
+}
 const enc = encodeURIComponent;
 
 // ══════════════════════════════════════════════════════════════
 //  FILE ICONS  (SVG templates)
 // ══════════════════════════════════════════════════════════════
 function folderSVG(color='#f0ba32', darkColor='#e8a800') {
+  // colors may be CSS var() references, so they go in style= (SVG attributes don't take var())
+  const gid = color.replace(/[^a-zA-Z0-9]/g, '');
   return `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="fg${color.slice(1)}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="${color}"/>
-        <stop offset="1" stop-color="${darkColor}"/>
+      <linearGradient id="fg${gid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:${color}"/>
+        <stop offset="1" style="stop-color:${darkColor}"/>
       </linearGradient>
     </defs>
-    <path d="M4 14a3 3 0 013-3h9l3 4h22a3 3 0 013 3v18a3 3 0 01-3 3H7a3 3 0 01-3-3V14z" fill="url(#fg${color.slice(1)})"/>
-    <path d="M4 20h40v12a3 3 0 01-3 3H7a3 3 0 01-3-3V20z" fill="${darkColor}" opacity="0.18"/>
-    <path d="M4 20h40" stroke="${darkColor}" stroke-width="1" opacity="0.35"/>
+    <path d="M4 14a3 3 0 013-3h9l3 4h22a3 3 0 013 3v18a3 3 0 01-3 3H7a3 3 0 01-3-3V14z" fill="url(#fg${gid})"/>
+    <path d="M4 20h40v12a3 3 0 01-3 3H7a3 3 0 01-3-3V20z" style="fill:${darkColor}" opacity="0.18"/>
+    <path d="M4 20h40" style="stroke:${darkColor}" stroke-width="1" opacity="0.35"/>
   </svg>`;
 }
 
 function fileSVG(accent='#7f8c8d', ext='') {
   return `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-    <path d="M10 6h20l8 8v30a2 2 0 01-2 2H10a2 2 0 01-2-2V8a2 2 0 012-2z" fill="#3d4347"/>
-    <path d="M30 6l8 8h-6a2 2 0 01-2-2V6z" fill="#525a62"/>
+    <path d="M10 6h20l8 8v30a2 2 0 01-2 2H10a2 2 0 01-2-2V8a2 2 0 012-2z" style="fill:var(--file-body)"/>
+    <path d="M30 6l8 8h-6a2 2 0 01-2-2V6z" style="fill:var(--file-fold)"/>
     <rect x="8" y="10" width="32" height="6" rx="0" fill="${accent}" opacity="0.82"/>
     ${ext ? `<text x="24" y="33" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="9" font-weight="700" fill="${accent}" opacity="0.95">${ext.toUpperCase()}</text>` : ''}
   </svg>`;
@@ -1420,7 +1545,7 @@ function renderFiles(data) {
   if (!entries.length) {
     fileView.innerHTML = `<div class="empty-dir">
       <svg width="64" height="64" viewBox="0 0 48 48" fill="none">
-        ${folderSVG('#3d4347', '#31363b')}
+        ${folderSVG('var(--empty-folder)', 'var(--empty-folder-dark)')}
       </svg>
       <div style="color:var(--text-dim)">This folder is empty</div>
     </div>`;
@@ -1464,7 +1589,7 @@ function renderGridView(entries) {
     if (entry.isSymlink) {
       const badge = document.createElement('div');
       badge.className = 'fi-symlink';
-      badge.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="#a1acaf"><path d="M1 9L9 1M6 1h3v3" stroke="#a1acaf" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`;
+      badge.innerHTML = `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1 9L9 1M6 1h3v3" style="stroke:var(--text-secondary)" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`;
       el.appendChild(badge);
     }
 
@@ -2233,6 +2358,7 @@ btnViewComp.addEventListener('click', () => setView('compact'));
 btnViewDet.addEventListener('click',  () => setView('details'));
 
 btnHidden.addEventListener('click', toggleHidden);
+document.getElementById('btn-theme').addEventListener('click', cycleTheme);
 function toggleHidden() {
   S.showHidden = !S.showHidden;
   btnHidden.classList.toggle('active', S.showHidden);
@@ -2371,6 +2497,8 @@ function initTooltip() {
 
 async function init() {
   initTooltip();
+  applyTheme(theme);   // sets the button's tip now that it exists
+  apiPrefsGet().then(p => { if (p && p.theme && p.theme !== theme) applyTheme(p.theme); }).catch(() => {});
   // ?dir= picks the first directory shown; node resolves a relative value
   // against its start directory. (node also sizes and places the window,
   // from startDir's .dolphin-lite-web.json, before the page loads.)

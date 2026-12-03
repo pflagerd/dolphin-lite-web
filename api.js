@@ -9,6 +9,7 @@ const path = require('path');
 const os   = require('os');
 
 const SETTINGS_FILE = '.dolphin-lite-web.json';
+const PREFS_FILE = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'dolphin-lite-web', 'prefs.json');
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -357,6 +358,21 @@ function makeApi(startDir) {
       if (!dir) throw new Error('path required');
       try { return { settings: JSON.parse(fs.readFileSync(path.join(dir, SETTINGS_FILE), 'utf8')), exists: true }; }
       catch { return { settings: null, exists: false }; }
+    },
+
+    // Per-user preferences (not per directory), e.g. { theme: 'auto'|'light'|'dark' },
+    // in $XDG_CONFIG_HOME/dolphin-lite-web/prefs.json
+    prefsGet() {
+      try { return JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8')); } catch { return {}; }
+    },
+
+    prefsSet({ prefs } = {}) {
+      if (!prefs || typeof prefs !== 'object') throw new Error('prefs required');
+      let existing = {};
+      try { existing = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8')); } catch {}
+      fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true });
+      fs.writeFileSync(PREFS_FILE, JSON.stringify({ ...existing, ...prefs }, null, 2), 'utf8');
+      return { success: true };
     },
 
     settingsPost({ path: dir, settings }) {
