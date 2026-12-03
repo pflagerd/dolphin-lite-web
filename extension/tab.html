@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dolphin-lite-web</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b2224; }
+  iframe { border: 0; width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<!-- The app runs in a sandboxed page (app.html), because extension pages
+     forbid inline scripts and the app is one file full of them. tab.js
+     relays between it and the native host. -->
+<script src="tab.js"></script>
+</body>
+</html>
