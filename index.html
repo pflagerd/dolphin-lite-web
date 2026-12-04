@@ -873,7 +873,7 @@ body.col-resizing * { cursor: col-resize !important; }
       </svg>
     </button>
     <div class="toolbar-sep"></div>
-    <!-- Theme: cycles Auto (follow Chrome) → Light → Dark. The tip is set by applyTheme(). -->
+    <!-- Theme: click flips Light ↔ Dark; right-click is Automatic (follow Chrome). The tip is set by applyTheme(). -->
     <button class="btn-icon" id="btn-theme" data-tip="Theme">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
         <circle cx="8" cy="8" r="5.5"/>
@@ -1035,26 +1035,36 @@ const apiPrefsSet     = (prefs)    => api('prefsSet', { prefs });
 // 'light' / 'dark' force one via <html data-theme>. Kept in the per-user
 // prefs file, and in localStorage where the page has one (window mode; the
 // sandboxed tab page has no storage), so a forced theme shows without a flash.
+// The toolbar button flips Light ↔ Dark from whatever is showing, so every
+// click changes the colours; right-click goes back to Automatic. 'auto' stays
+// a valid saved value (and the default), e.g. "theme": "auto" in
+// ~/.config/dolphin-lite-web/prefs.json.
 const THEMES = ['auto', 'light', 'dark'];
-const THEME_TIP = {
-  auto:  'Theme: Auto (follows Chrome)\nClick for Light',
-  light: 'Theme: Light\nClick for Dark',
-  dark:  'Theme: Dark\nClick for Auto (follows Chrome)',
-};
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'auto';
+const shownTheme = () => theme === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : theme;
+const cap = w => w[0].toUpperCase() + w.slice(1);
+function themeTip() {
+  const shown = shownTheme(), other = shown === 'dark' ? 'Light' : 'Dark';
+  return theme === 'auto'
+    ? `Theme: Automatic (follows Chrome), now ${cap(shown)}\nClick for ${other}`
+    : `Theme: ${cap(shown)}\nClick for ${other}\nRight-click for Automatic (follows Chrome)`;
+}
 function applyTheme(t) {
   theme = THEMES.includes(t) ? t : 'auto';
   if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
   const b = document.getElementById('btn-theme');
-  if (b) b.dataset.tip = THEME_TIP[theme];
+  if (b) b.dataset.tip = themeTip();
   try { localStorage.setItem('dlw-theme', theme); } catch {}
 }
 try { applyTheme(localStorage.getItem('dlw-theme')); } catch { applyTheme('auto'); }
-function cycleTheme() {
-  applyTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
+darkQuery.addEventListener('change', () => { if (theme === 'auto') applyTheme('auto'); });
+function setTheme(t) {
+  applyTheme(t);
   apiPrefsSet({ theme }).catch(e => showErr(`Saving the theme failed: ${e.message}`));
 }
+const toggleTheme = () => setTheme(shownTheme() === 'dark' ? 'light' : 'dark');
 const enc = encodeURIComponent;
 
 // ══════════════════════════════════════════════════════════════
@@ -2358,7 +2368,11 @@ btnViewComp.addEventListener('click', () => setView('compact'));
 btnViewDet.addEventListener('click',  () => setView('details'));
 
 btnHidden.addEventListener('click', toggleHidden);
-document.getElementById('btn-theme').addEventListener('click', cycleTheme);
+document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+document.getElementById('btn-theme').addEventListener('contextmenu', e => {
+  e.preventDefault(); e.stopPropagation();
+  setTheme('auto');
+});
 function toggleHidden() {
   S.showHidden = !S.showHidden;
   btnHidden.classList.toggle('active', S.showHidden);
