@@ -565,7 +565,6 @@ body.col-resizing * { cursor: col-resize !important; }
 }
 .dt-icon { width: 18px; height: 18px; flex-shrink: 0; }
 .dt-icon svg { width: 18px; height: 18px; }
-.td-name { min-width: 200px; }
 .td-size { color: var(--text-secondary); text-align: right; min-width: 70px; }
 .td-type { color: var(--text-secondary); min-width: 140px; }
 .td-modified { color: var(--text-secondary); min-width: 140px; }
@@ -1616,6 +1615,7 @@ function renderDetailsView(entries) {
   tbl.className = 'detail-table';
   tbl.style.tableLayout = 'fixed';
 
+  const NAME_ROOM = 200;
   const dyn  = computeColWidths();
   const cols = [
     { key: 'name',     label: 'Name',        minW: 120                              },  // no defPx → fills remaining space
@@ -1632,6 +1632,14 @@ function renderDetailsView(entries) {
   // table-layout:fixed reads th widths from the first row, making
   // th the single source of truth (no colgroup needed).
   const thRefs = {};
+
+  // Name fills the space the other columns leave, which is none in a narrow
+  // view. Fixed layout ignores a cell's min-width, so keep room for Name
+  // through the table's: the view then scrolls sideways.
+  function keepRoomForName() {
+    const widths = cols.map(c => parseFloat(thRefs[c.key].style.width) || NAME_ROOM);
+    tbl.style.minWidth = widths.reduce((a, b) => a + b) + 'px';
+  }
 
   // ── thead ───────────────────────────────────────────────────
   const thead = document.createElement('thead');
@@ -1676,6 +1684,7 @@ function renderDetailsView(entries) {
       delete S.columnWidths[c.key];
       if (c.defPx) thRefs[c.key].style.width = c.defPx + 'px';
       else         thRefs[c.key].style.width = '';  // Name: auto again
+      keepRoomForName();
       saveDirSettings();
     });
 
@@ -1702,6 +1711,7 @@ function renderDetailsView(entries) {
         const newW = Math.max(c.minW, startW + ev.clientX - startX);
         thRefs[c.key].style.width = newW + 'px';
         S.columnWidths[c.key] = newW;
+        keepRoomForName();
       }
       function onUp() {
         handle.classList.remove('dragging');
@@ -1721,6 +1731,7 @@ function renderDetailsView(entries) {
 
   thead.appendChild(hr);
   tbl.appendChild(thead);
+  keepRoomForName();
 
   // ── tbody ───────────────────────────────────────────────────
   const tbody = document.createElement('tbody');
